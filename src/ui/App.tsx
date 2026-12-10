@@ -1,6 +1,8 @@
 import { useEffect } from 'react'
 import { HashRouter, Route, Routes } from 'react-router'
 import { useSettings } from './hooks'
+import { useCutoutQueue } from './useCutoutQueue'
+import { ModelConsent } from './components/ModelConsent'
 import { ToastProvider } from './components/Toast'
 import { Add } from './screens/Add'
 import { CustomTypes } from './screens/CustomTypes'
@@ -14,6 +16,7 @@ import { applyTheme } from './theme'
 
 export function AppRoutes() {
   const settings = useSettings()
+  useCutoutQueue()
 
   const theme = settings?.theme
   useEffect(() => {
@@ -34,6 +37,7 @@ export function AppRoutes() {
       <Route path="/settings/places" element={<Places />} />
       <Route path="/settings/types" element={<CustomTypes />} />
     </Routes>
+    <ModelConsent />
     </ToastProvider>
   )
 }

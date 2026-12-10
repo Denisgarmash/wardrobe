@@ -119,3 +119,12 @@ export async function listPendingCutouts(): Promise<Item[]> {
   const items = await db.items.where('cutoutStatus').equals('pending').toArray()
   return items.sort((a, b) => a.createdAt - b.createdAt)
 }
+
+export function countPendingCutouts(): Promise<number> {
+  return db.items.where('cutoutStatus').equals('pending').count()
+}
+
+/** Gives up on the cut-outs that are waiting: those things keep their original photo. */
+export async function clearPendingCutouts(): Promise<void> {
+  await db.items.where('cutoutStatus').equals('pending').modify({ cutoutStatus: 'none' })
+}
