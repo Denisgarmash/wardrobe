@@ -1,6 +1,8 @@
 import { useEffect } from 'react'
 import { HashRouter, Route, Routes } from 'react-router'
 import { useSettings } from './hooks'
+import { ToastProvider } from './components/Toast'
+import { Add } from './screens/Add'
 import { Onboarding } from './screens/Onboarding'
 import { Wardrobe } from './screens/Wardrobe'
 import { applyTheme } from './theme'
@@ -21,15 +23,17 @@ export function AppRoutes() {
   if (!settings.kind) return <Onboarding />
 
   return (
+    <ToastProvider>
     <Routes>
       <Route path="/" element={<Wardrobe />} />
-      <Route path="/add" element={<Placeholder name="add" />} />
+      <Route path="/add" element={<Add />} />
       <Route path="/item/:id" element={<Placeholder name="item" />} />
       <Route path="/discarded" element={<Placeholder name="discarded" />} />
       <Route path="/settings" element={<Placeholder name="settings" />} />
       <Route path="/settings/places" element={<Placeholder name="places" />} />
       <Route path="/settings/types" element={<Placeholder name="types" />} />
     </Routes>
+    </ToastProvider>
   )
 }
 
