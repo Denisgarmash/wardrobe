@@ -549,3 +549,26 @@ textarea.field {
 label.btn {
   cursor: pointer;
 }
+
+.list-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.list-photo {
+  width: 72px;
+  flex: none;
+}
+
+.list-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.list-body .t {
+  font-size: 14px;
+  margin: 0 0 8px;
+}
