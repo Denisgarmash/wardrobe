@@ -186,6 +186,40 @@ export const uk = {
     deleteForever: 'Видалити назавжди',
     confirm: 'Видалити цю річ назавжди? Повернути її вже не вийде.',
   },
+  settings: {
+    title: 'Налаштування',
+    theme: 'Тема',
+    themes: { auto: 'Авто', light: 'Світла', dark: 'Темна' },
+    kind: 'Гардероб',
+    ownTypes: 'Свої типи',
+    places: 'Місця',
+    none: 'немає',
+    bg: 'Вирізати фон з фото',
+    bgHint: 'Працює у фоні, прямо на телефоні',
+    discarded: 'Викинуті',
+    discardedHint: 'можна повернути',
+    exportFile: 'Експорт у файл',
+    exportHint: 'Весь гардероб одним архівом',
+    importFile: 'Імпорт з файлу',
+    importHint: 'Замінить поточний гардероб',
+    storage: 'Пам’ять',
+  },
+  names: {
+    rename: 'Перейменувати',
+    remove: 'Видалити',
+    save: 'Зберегти',
+    noPlaces: 'Місць ще немає.',
+    noTypes: 'Своїх типів ще немає.',
+    newType: '+ новий тип',
+    placeDelete: (name: string, used: string | null) =>
+      used
+        ? `Видалити місце «${name}»? Воно зникне з карток (${used}), самі речі залишаться.`
+        : `Видалити місце «${name}»?`,
+    typeDelete: (name: string, used: string | null) =>
+      used
+        ? `Видалити тип «${name}»? Його речі (${used}) перейдуть у тип «Інше».`
+        : `Видалити тип «${name}»?`,
+  },
 } as const
 
 /** '1 річ', '2 речі', '5 речей'. */

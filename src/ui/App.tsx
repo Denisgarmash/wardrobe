@@ -3,15 +3,14 @@ import { HashRouter, Route, Routes } from 'react-router'
 import { useSettings } from './hooks'
 import { ToastProvider } from './components/Toast'
 import { Add } from './screens/Add'
+import { CustomTypes } from './screens/CustomTypes'
 import { Discarded } from './screens/Discarded'
 import { Item } from './screens/Item'
 import { Onboarding } from './screens/Onboarding'
+import { Places } from './screens/Places'
+import { Settings } from './screens/Settings'
 import { Wardrobe } from './screens/Wardrobe'
 import { applyTheme } from './theme'
-
-function Placeholder({ name }: { name: string }) {
-  return <p>{name}</p>
-}
 
 export function AppRoutes() {
   const settings = useSettings()
@@ -31,9 +30,9 @@ export function AppRoutes() {
       <Route path="/add" element={<Add />} />
       <Route path="/item/:id" element={<Item />} />
       <Route path="/discarded" element={<Discarded />} />
-      <Route path="/settings" element={<Placeholder name="settings" />} />
-      <Route path="/settings/places" element={<Placeholder name="places" />} />
-      <Route path="/settings/types" element={<Placeholder name="types" />} />
+      <Route path="/settings" element={<Settings />} />
+      <Route path="/settings/places" element={<Places />} />
+      <Route path="/settings/types" element={<CustomTypes />} />
     </Routes>
     </ToastProvider>
   )

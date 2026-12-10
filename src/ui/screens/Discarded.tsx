@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
+import { SubScreen } from '../components/SubScreen'
 import { deleteItemForever, restoreItem } from '../../db/items'
 import { uk } from '../../i18n/uk'
 import { ConfirmDialog } from '../components/ConfirmDialog'
@@ -17,14 +18,7 @@ export function Discarded() {
   if (!items) return null
 
   return (
-    <main className="screen">
-      <header className="bar">
-        <Link className="ico" to="/settings" aria-label={uk.back}>
-          ←
-        </Link>
-        <h1>{uk.discarded.title}</h1>
-        <span style={{ width: 38 }} />
-      </header>
+    <SubScreen title={uk.discarded.title} back="/settings">
 
       {items.length === 0 && <p className="empty">{uk.discarded.empty}</p>}
 
@@ -67,6 +61,6 @@ export function Discarded() {
           }}
         />
       )}
-    </main>
+    </SubScreen>
   )
 }
