@@ -42,7 +42,8 @@ test('the reminder button makes a backup', async () => {
   expect(await screen.findByText(uk.backup.exported)).toBeInTheDocument()
   expect(HTMLAnchorElement.prototype.click).toHaveBeenCalled()
   expect((await getSettings()).unsavedSince).toBeUndefined()
-  expect(screen.queryByText(uk.backup.reminder)).not.toBeInTheDocument()
+  // The banner goes once the screen has heard about the change.
+  await waitFor(() => expect(screen.queryByText(uk.backup.reminder)).not.toBeInTheDocument())
 })
 
 test('export from settings saves a file', async () => {
