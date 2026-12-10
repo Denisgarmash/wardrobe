@@ -1,3 +1,4 @@
+import { Loading } from '../components/Loading'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
@@ -46,7 +47,7 @@ export function Item() {
   const showCutout = hasCutout && !item?.showOriginal
   const url = useImageUrl(showCutout ? photos?.cutout : photos?.photo)
 
-  if (item === undefined) return null
+  if (item === undefined) return <Loading />
   if (item === null) {
     return (
       <main className="screen centred">

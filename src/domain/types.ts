@@ -86,6 +86,12 @@ export interface Settings {
   lastChangeAt?: number
   /** When the first change since the last backup was made. Not set when everything is backed up. */
   unsavedSince?: number
+  /** The thing whose cut-out is being made right now. Still set at start-up means the app died while making it. */
+  cutoutInFlight?: string
+  /** How many times in a row the app died during a cut-out. */
+  cutoutDeaths?: number
+  /** Removal was switched off by the app because the device could not cope; shown to the user once. */
+  bgAutoDisabled?: boolean
   lastExportAt?: number
   reminderDismissedAt?: number
 }

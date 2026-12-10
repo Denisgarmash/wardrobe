@@ -1,3 +1,4 @@
+import { Loading } from '../components/Loading'
 import { addPlace, countItemsInPlace, deletePlace, renamePlace } from '../../db/places'
 import { things, uk } from '../../i18n/uk'
 import { NameList } from '../components/NameList'
@@ -6,7 +7,7 @@ import { usePlaces } from '../hooks'
 
 export function Places() {
   const places = usePlaces()
-  if (!places) return null
+  if (!places) return <Loading />
   return (
     <SubScreen title={uk.settings.places} back="/settings">
       <NameList

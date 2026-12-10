@@ -1,3 +1,4 @@
+import { Loading } from '../components/Loading'
 import { useRef, useState, type ChangeEvent } from 'react'
 import { Link } from 'react-router'
 import { StorageFullError } from '../../db/db'
@@ -32,7 +33,7 @@ export function Add() {
   const previewUrl = useImageUrl(picked?.photo)
   useScrollTop()
 
-  if (!settings || !places) return null
+  if (!settings || !places) return <Loading />
 
   async function onFile(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]

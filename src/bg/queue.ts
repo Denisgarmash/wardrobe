@@ -6,7 +6,7 @@ import {
   setCutout,
   setCutoutStatus,
 } from '../db/items'
-import { getSettings } from '../db/settings'
+import { getSettings, patchSettings } from '../db/settings'
 import type { StoredImage } from '../domain/types'
 
 export interface Remover {
@@ -30,6 +30,8 @@ export interface CutoutQueue {
 
 /** After this many failures in a row the cause is likely not the photos (no network, no model), so the queue gives up. */
 const MAX_FAILURES_IN_A_ROW = 3
+/** After this many starts in a row that found the app had died mid-cut-out, the device is taken to be too weak for it. */
+const MAX_DEATHS_IN_A_ROW = 3
 
 /**
  * Makes cut-outs for the things that are waiting for one, one at a time, oldest first.
@@ -75,13 +77,17 @@ export function startQueue(
       try {
         const photos = await getPhotos(next.id)
         if (!photos) throw new Error('no-photo')
+        // Noted before the heavy work: if the app dies here, the next start knows which thing it was.
+        await patchSettings({ cutoutInFlight: next.id })
         const cutout = await remover.remove(photos.photo)
         await setCutout(next.id, cutout, await makeThumb(cutout))
+        await patchSettings({ cutoutInFlight: undefined, cutoutDeaths: 0 })
         // Others work, so the earlier failures were about those photos.
         await countCutoutAttempts(streak)
         streak = []
       } catch {
         await setCutoutStatus(next.id, 'failed').catch(() => {})
+        await patchSettings({ cutoutInFlight: undefined }).catch(() => {})
         streak.push(next.id)
         const offline = typeof navigator !== 'undefined' && navigator.onLine === false
         if (offline || streak.length >= MAX_FAILURES_IN_A_ROW) {
@@ -114,7 +120,28 @@ export function startQueue(
       })
   }
 
-  running = retryFailedCutouts()
+  /**
+   * Looks at how the last session ended. A cut-out that was in hand when the app died (the model can
+   * take more memory than a phone has) is not gone straight back to: that would kill the app at every
+   * start. The thing is marked failed, this session makes no cut-outs on its own, and after a few such
+   * deaths in a row removal is switched off with a note for the user.
+   */
+  async function recover() {
+    const settings = await getSettings()
+    const inFlight = settings.cutoutInFlight
+    if (!inFlight) return retryFailedCutouts()
+    await setCutoutStatus(inFlight, 'failed')
+    await countCutoutAttempts([inFlight])
+    const deaths = (settings.cutoutDeaths ?? 0) + 1
+    if (deaths >= MAX_DEATHS_IN_A_ROW) {
+      await patchSettings({ cutoutInFlight: undefined, cutoutDeaths: 0, bgRemoval: false, bgAutoDisabled: true })
+    } else {
+      await patchSettings({ cutoutInFlight: undefined, cutoutDeaths: deaths })
+    }
+    gaveUpAt = Date.now()
+  }
+
+  running = recover()
     .catch(() => {})
     .then(() => {
       running = null

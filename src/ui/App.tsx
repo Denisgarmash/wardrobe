@@ -1,3 +1,4 @@
+import { Loading } from './components/Loading'
 import { useEffect } from 'react'
 import { HashRouter, Navigate, Route, Routes } from 'react-router'
 import { useSettings } from './hooks'
@@ -25,7 +26,7 @@ export function AppRoutes() {
     if (theme) applyTheme(theme)
   }, [theme])
 
-  if (!settings) return null
+  if (!settings) return <Loading />
   if (!settings.kind) return <Onboarding />
 
   return (

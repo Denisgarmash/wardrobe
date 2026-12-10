@@ -28,3 +28,13 @@ test('a crash on a screen shows a message with a way out instead of a blank page
   expect(screen.getByText(uk.crash.title)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: uk.crash.reload })).toBeInTheDocument()
 })
+
+test('the crash message carries the reason, for telling it to whoever can fix it', () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  render(
+    <ErrorBoundary>
+      <Boom />
+    </ErrorBoundary>,
+  )
+  expect(screen.getByText(/boom/)).toBeInTheDocument()
+})

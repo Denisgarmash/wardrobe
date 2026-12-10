@@ -1,3 +1,4 @@
+import { Loading } from '../components/Loading'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { patchSettings } from '../../db/settings'
@@ -59,7 +60,7 @@ export function Settings() {
   const customTypes = useCustomTypes()
   const usage = useStorageUsage()
 
-  if (!settings || !active || !discarded || !places || !customTypes) return null
+  if (!settings || !active || !discarded || !places || !customTypes) return <Loading />
 
   const total = active.length + discarded.length
 
@@ -108,7 +109,7 @@ export function Settings() {
           role="switch"
           aria-checked={settings.bgRemoval}
           aria-label={uk.settings.bg}
-          onClick={() => void patchSettings({ bgRemoval: !settings.bgRemoval })}
+          onClick={() => void patchSettings({ bgRemoval: !settings.bgRemoval, bgAutoDisabled: undefined, cutoutDeaths: 0 })}
         />
       </div>
       <Link className="set" to="/discarded">

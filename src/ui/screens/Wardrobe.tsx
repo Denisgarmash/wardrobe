@@ -1,7 +1,9 @@
+import { Loading } from '../components/Loading'
 import { useEffect, useLayoutEffect, useMemo } from 'react'
 import { Link } from 'react-router'
 import { filterItems, isEmptyFilter } from '../../domain/filter'
 import { things, uk } from '../../i18n/uk'
+import { BgDisabledNotice } from '../components/BgDisabledNotice'
 import { BackupReminder } from '../components/BackupReminder'
 import { FilterBar } from '../components/FilterBar'
 import { PhotoTile } from '../components/PhotoTile'
@@ -37,7 +39,7 @@ export function Wardrobe() {
 
   const filterGroups = useMemo(() => withUsedTypes(groups, new Set((items ?? []).map((i) => i.typeId))), [groups, items])
 
-  if (!items) return null
+  if (!items) return <Loading />
   const filtered = !isEmptyFilter(filter)
 
   return (
@@ -49,6 +51,7 @@ export function Wardrobe() {
         </Link>
       </header>
       <BackupReminder />
+      <BgDisabledNotice />
 
       {items.length === 0 ? (
         <p className="empty">{uk.wardrobe.empty}</p>

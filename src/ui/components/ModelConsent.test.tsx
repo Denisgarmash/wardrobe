@@ -45,3 +45,12 @@ test('does not ask again once consent was given', async () => {
   await screen.findByRole('link', { name: /Джинси/ })
   expect(screen.queryByText(uk.bg.consent)).not.toBeInTheDocument()
 })
+
+test('a note says when removal was switched off because the phone could not cope, and can be closed', async () => {
+  await patchSettings({ bgRemoval: false, bgAutoDisabled: true })
+  renderApp('/')
+  expect(await screen.findByText(uk.bg.autoDisabled)).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: uk.close }))
+  await waitFor(async () => expect((await getSettings()).bgAutoDisabled).toBeUndefined())
+  expect(screen.queryByText(uk.bg.autoDisabled)).not.toBeInTheDocument()
+})

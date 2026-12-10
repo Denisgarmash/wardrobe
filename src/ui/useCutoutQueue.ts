@@ -10,16 +10,21 @@ import { useSettings } from './hooks'
  * Runs the cut-out queue for as long as the app is open. A change in the number of waiting things
  * nudges it; the user switching removal on or allowing the download makes it try afresh.
  */
+const START_DELAY_MS = 4000
+
 export function useCutoutQueue(): void {
   const queue = useRef<CutoutQueue | null>(null)
 
   useEffect(() => {
     // No workers means no place to run the model (and nothing to do in tests).
     if (typeof Worker === 'undefined') return
-    const started = startQueue(createRemover(), cutoutThumb)
-    queue.current = started
+    // The model is heavy. The screens get a few seconds to come up before it is touched.
+    const timer = setTimeout(() => {
+      queue.current = startQueue(createRemover(), cutoutThumb)
+    }, START_DELAY_MS)
     return () => {
-      started.stop()
+      clearTimeout(timer)
+      queue.current?.stop()
       queue.current = null
     }
   }, [])

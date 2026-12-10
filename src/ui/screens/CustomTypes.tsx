@@ -1,3 +1,4 @@
+import { Loading } from '../components/Loading'
 import { addCustomType, countItemsOfType, deleteCustomType, renameCustomType } from '../../db/customTypes'
 import { things, uk } from '../../i18n/uk'
 import { NameList } from '../components/NameList'
@@ -6,7 +7,7 @@ import { useCustomTypes } from '../hooks'
 
 export function CustomTypes() {
   const types = useCustomTypes()
-  if (!types) return null
+  if (!types) return <Loading />
   return (
     <SubScreen title={uk.settings.ownTypes} back="/settings">
       <NameList

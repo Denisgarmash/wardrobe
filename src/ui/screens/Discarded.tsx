@@ -1,3 +1,4 @@
+import { Loading } from '../components/Loading'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { SubScreen } from '../components/SubScreen'
@@ -16,7 +17,7 @@ export function Discarded() {
   const toast = useToast()
   const [deleting, setDeleting] = useState<string | null>(null)
 
-  if (!items) return null
+  if (!items) return <Loading />
 
   return (
     <SubScreen title={uk.discarded.title} back="/settings">

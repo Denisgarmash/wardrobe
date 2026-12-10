@@ -1,6 +1,6 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { addItem, deleteItemForever, getItem, getPhotos } from '../db/items'
-import { patchSettings } from '../db/settings'
+import { getSettings, patchSettings } from '../db/settings'
 import type { StoredImage } from '../domain/types'
 import { bytesOf, img, resetDb } from '../test/db'
 import { startQueue, type Remover } from './queue'
@@ -230,4 +230,49 @@ test('a thing deleted while its cut-out is being made is not brought back, and t
   expect(await getItem(gone.id)).toBeUndefined()
   expect(await getPhotos(gone.id)).toBeUndefined()
   expect((await getItem(kept.id))?.cutoutStatus).toBe('done')
+})
+
+test('the thing in hand is noted while it is worked on and the note is cleared after', async () => {
+  const item = await addAt(1000, 1)
+  let during: string | undefined
+  const remover: Remover = {
+    async remove() {
+      during = (await getSettings()).cutoutInFlight
+      return img(9)
+    },
+  }
+  await startQueue(remover, thumb).whenIdle()
+  expect(during).toBe(item.id)
+  expect((await getSettings()).cutoutInFlight).toBeUndefined()
+})
+
+test('after the app died in the middle of a cut-out, the next start does not go straight back to it', async () => {
+  const first = await addAt(1000, 1)
+  await addAt(2000, 2)
+  await patchSettings({ cutoutInFlight: first.id })
+  const died = fakeRemover()
+  await startQueue(died.remover, thumb).whenIdle()
+  expect(died.calls).toEqual([])
+  expect((await getItem(first.id))?.cutoutStatus).toBe('failed')
+  expect((await getItem(first.id))?.cutoutAttempts).toBe(1)
+  const settings = await getSettings()
+  expect(settings.cutoutInFlight).toBeUndefined()
+  expect(settings.cutoutDeaths).toBe(1)
+
+  // The start after that is an ordinary one, and a success clears the count.
+  const next = fakeRemover()
+  await startQueue(next.remover, thumb).whenIdle()
+  expect(next.calls).toEqual([1, 2])
+  expect((await getSettings()).cutoutDeaths).toBe(0)
+})
+
+test('three deaths in a row switch removal off and leave a note for the user', async () => {
+  const item = await addAt(1000, 1)
+  await patchSettings({ cutoutInFlight: item.id, cutoutDeaths: 2 })
+  const { remover, calls } = fakeRemover()
+  await startQueue(remover, thumb).whenIdle()
+  expect(calls).toEqual([])
+  const settings = await getSettings()
+  expect(settings.bgRemoval).toBe(false)
+  expect(settings.bgAutoDisabled).toBe(true)
 })
