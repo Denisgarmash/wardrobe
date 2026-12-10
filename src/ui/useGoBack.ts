@@ -10,7 +10,11 @@ export function useGoBack(fallback: string): () => void {
   const navigate = useNavigate()
   const { key } = useLocation()
   return useCallback(() => {
-    if (key !== 'default') navigate(-1)
+    // The router numbers the entries it made in the browser history; 0 is where the app was entered.
+    // A router that keeps its history in memory has no such number, and there the first entry is known by its key.
+    const idx: unknown = window.history.state?.idx
+    const hasWayBack = typeof idx === 'number' ? idx > 0 : key !== 'default'
+    if (hasWayBack) navigate(-1)
     else navigate(fallback, { replace: true })
   }, [navigate, key, fallback])
 }

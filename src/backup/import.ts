@@ -32,8 +32,16 @@ let importing = false
 
 /** Clears photos left in the holding table by an import that was cut short. For the start of the app. */
 export async function clearImportLeftovers(): Promise<void> {
-  if (!importing) await db.importPhotos.clear().catch(() => {})
+  const clear = () => db.importPhotos.clear().catch(() => {})
+  if (importing) return
+  const locks = webLocks()
+  if (!locks) return clear()
+  // Another tab of the app may be in the middle of an import: then the table is not ours to clear.
+  await locks.request(IMPORT_LOCK, { ifAvailable: true }, (lock) => (lock ? clear() : undefined))
 }
+
+const IMPORT_LOCK = 'wardrobe-import'
+const webLocks = () => (typeof navigator === 'undefined' ? undefined : navigator.locks)
 
 interface Opened {
   entries: Map<string, ZipEntry>
@@ -79,7 +87,13 @@ export async function importWardrobe(file: Blob, onProgress?: (done: number, tot
   if (importing) throw new BackupImportError('busy')
   importing = true
   try {
-    await runImport(file, onProgress)
+    const locks = webLocks()
+    if (!locks) return await runImport(file, onProgress)
+    // The lock covers the other tabs of the app, which the flag above cannot see.
+    await locks.request(IMPORT_LOCK, { ifAvailable: true }, (lock) => {
+      if (!lock) throw new BackupImportError('busy')
+      return runImport(file, onProgress)
+    })
   } finally {
     importing = false
   }
@@ -105,11 +119,11 @@ async function runImport(file: Blob, onProgress?: (done: number, total: number) 
       onProgress?.(++done, data.items.length)
     }
 
-    // Two things with the same id would have overwritten each other above.
-    if ((await db.importPhotos.count()) !== data.items.length) throw new Error('staging-mismatch')
-
     await write(() =>
       db.transaction('rw', [db.items, db.photos, db.places, db.customTypes, db.settings, db.importPhotos], async () => {
+        // Every photo must still be in the holding table: two things with the same id would have overwritten
+        // each other, and another tab of the app may have cleared it. Throwing here leaves the wardrobe as it was.
+        if ((await db.importPhotos.count()) !== data.items.length) throw new Error('staging-mismatch')
         const current = await getSettings()
         await Promise.all([db.items.clear(), db.photos.clear(), db.places.clear(), db.customTypes.clear()])
         await db.items.bulkAdd(data.items)

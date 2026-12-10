@@ -25,6 +25,9 @@ export const listCustomTypes = customTypes.list
  * that built-in type (its id does not start with `own:`) and stores nothing.
  */
 export async function addCustomType(name: string): Promise<CustomType> {
+  // An own type that already has the name wins: it may have been made before built-in names were reserved.
+  const own = (await customTypes.list()).find((t) => sameName(t.name, name))
+  if (own) return own
   const builtIn = builtInByName(name)
   if (builtIn) return { ...builtIn, createdAt: 0 }
   return customTypes.add(name)
@@ -32,7 +35,9 @@ export async function addCustomType(name: string): Promise<CustomType> {
 
 /** Rejects with Error('duplicate-name') when another own type or a built-in one has the name. */
 export async function renameCustomType(id: string, name: string): Promise<void> {
-  if (builtInByName(name)) throw new Error('duplicate-name')
+  const current = (await customTypes.list()).find((t) => t.id === id)
+  // Changing only the case of its own name is always allowed.
+  if (builtInByName(name) && !(current && sameName(current.name, name))) throw new Error('duplicate-name')
   return customTypes.rename(id, name)
 }
 

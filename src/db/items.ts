@@ -152,5 +152,5 @@ export async function retryFailedCutouts(): Promise<void> {
 
 /** Puts one thing in line for a cut-out, with a clean record: for a request made by hand. */
 export async function requestCutout(itemId: string): Promise<void> {
-  await db.items.update(itemId, { cutoutStatus: 'pending', cutoutAttempts: 0 })
+  await write(() => db.items.update(itemId, { cutoutStatus: 'pending', cutoutAttempts: 0 }))
 }

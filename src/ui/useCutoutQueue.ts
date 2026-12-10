@@ -1,5 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef } from 'react'
+import { browserFlight } from '../bg/flight'
 import { startQueue, type CutoutQueue } from '../bg/queue'
 import { createRemover, cutoutThumb } from '../bg/remover'
 import { onCutoutRetry } from '../bg/signal'
@@ -20,7 +21,7 @@ export function useCutoutQueue(): void {
     if (typeof Worker === 'undefined') return
     // The model is heavy. The screens get a few seconds to come up before it is touched.
     const timer = setTimeout(() => {
-      queue.current = startQueue(createRemover(), cutoutThumb)
+      queue.current = startQueue(createRemover(), cutoutThumb, browserFlight())
     }, START_DELAY_MS)
     return () => {
       clearTimeout(timer)

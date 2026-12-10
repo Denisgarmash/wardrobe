@@ -89,7 +89,10 @@ export async function readZipEntry(file: Blob, entry: ZipEntry, maxSize = Infini
   const stop = start + entry.compressedSize
   if (stop > file.size) throw new Error('zip-entry')
   const raw = await blobBytes(file.slice(start, stop))
-  if (entry.method === 0) return new Uint8Array(raw)
+  if (entry.method === 0) {
+    if (raw.length !== entry.size) throw new Error('zip-entry')
+    return new Uint8Array(raw)
+  }
   if (entry.method === 8) {
     const unpacked = inflateSync(raw, { out: new Uint8Array(entry.size) })
     if (unpacked.length !== entry.size) throw new Error('zip-entry')

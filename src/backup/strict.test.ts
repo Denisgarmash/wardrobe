@@ -63,3 +63,29 @@ test('a stored entry is read as it is', async () => {
   const { file, entry } = await zipWith(strToU8('hello'), 0)
   expect([...(await readZipEntry(file, entry, 100))]).toEqual([...strToU8('hello')])
 })
+
+test('a backup made before the checks were tightened still passes', () => {
+  const old = {
+    items: [
+      {
+        id: 'a', typeId: 'own:1', seasons: ['winter', 'summer'], state: 'discarded', discardedAt: 5, cutoutStatus: 'failed',
+        cutoutAttempts: 3, showOriginal: true, createdAt: 1, updatedAt: 2, purpose: 'out', colour: 'black', placeId: 'p',
+      },
+    ],
+    places: [{ id: 'p', name: 'Комод', createdAt: 1 }],
+    customTypes: [{ id: 'own:1', name: 'Припинда', createdAt: 1 }],
+    settings: { theme: 'dark', bgRemoval: true },
+    photoMimes: { a: { photo: 'image/jpeg', thumb: 'image/webp', cutout: 'image/png', cutoutThumb: 'image/png' } },
+  }
+  const all = new Set(['photo', 'thumb', 'cutout', 'cutoutThumb'].map((kind) => `photos/a/${kind}`))
+  expect(validateBackup(manifest, old, all)).toBeNull()
+})
+
+test('a colour name the app does not know makes the backup corrupt', () => {
+  expect(validateBackup(manifest, data({ item: { colour: 'teal' } }), paths)).toBe('corrupt')
+})
+
+test('a stored entry whose length differs from what it declares is refused', async () => {
+  const { file, entry } = await zipWith(strToU8('hello'), 0)
+  await expect(readZipEntry(file, { ...entry, size: 3 }, 100)).rejects.toThrow('zip-entry')
+})

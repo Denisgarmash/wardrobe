@@ -14,6 +14,16 @@ export interface Remover {
   remove(photo: StoredImage): Promise<StoredImage>
 }
 
+/** Remembers which thing is in hand in a way that outlives the page, so a start can tell that the last one died. */
+export interface Flight {
+  begin(itemId: string): void
+  end(): void
+  /** The thing that was in hand when the app died, if it did. Asked once, at the start. */
+  crashed(): Promise<string | undefined>
+}
+
+const NO_FLIGHT: Flight = { begin() {}, end() {}, crashed: async () => undefined }
+
 export interface CutoutQueue {
   /**
    * Says there may be new work. Safe to call at any time and as often as you like.
@@ -43,6 +53,7 @@ const MAX_DEATHS_IN_A_ROW = 3
 export function startQueue(
   remover: Remover,
   makeThumb: (cutout: StoredImage) => Promise<StoredImage>,
+  flight: Flight = NO_FLIGHT,
 ): CutoutQueue {
   let stopped = false
   let again = false
@@ -78,16 +89,17 @@ export function startQueue(
         const photos = await getPhotos(next.id)
         if (!photos) throw new Error('no-photo')
         // Noted before the heavy work: if the app dies here, the next start knows which thing it was.
-        await patchSettings({ cutoutInFlight: next.id })
+        flight.begin(next.id)
         const cutout = await remover.remove(photos.photo)
         await setCutout(next.id, cutout, await makeThumb(cutout))
-        await patchSettings({ cutoutInFlight: undefined, cutoutDeaths: 0 })
+        flight.end()
+        if ((await getSettings()).cutoutDeaths) await patchSettings({ cutoutDeaths: 0 })
         // Others work, so the earlier failures were about those photos.
         await countCutoutAttempts(streak)
         streak = []
       } catch {
         await setCutoutStatus(next.id, 'failed').catch(() => {})
-        await patchSettings({ cutoutInFlight: undefined }).catch(() => {})
+        flight.end()
         streak.push(next.id)
         const offline = typeof navigator !== 'undefined' && navigator.onLine === false
         if (offline || streak.length >= MAX_FAILURES_IN_A_ROW) {
@@ -127,16 +139,16 @@ export function startQueue(
    * deaths in a row removal is switched off with a note for the user.
    */
   async function recover() {
-    const settings = await getSettings()
-    const inFlight = settings.cutoutInFlight
+    const inFlight = await flight.crashed()
     if (!inFlight) return retryFailedCutouts()
+    const settings = await getSettings()
     await setCutoutStatus(inFlight, 'failed')
     await countCutoutAttempts([inFlight])
     const deaths = (settings.cutoutDeaths ?? 0) + 1
     if (deaths >= MAX_DEATHS_IN_A_ROW) {
-      await patchSettings({ cutoutInFlight: undefined, cutoutDeaths: 0, bgRemoval: false, bgAutoDisabled: true })
+      await patchSettings({ cutoutDeaths: 0, bgRemoval: false, bgAutoDisabled: true })
     } else {
-      await patchSettings({ cutoutInFlight: undefined, cutoutDeaths: deaths })
+      await patchSettings({ cutoutDeaths: deaths })
     }
     gaveUpAt = Date.now()
   }

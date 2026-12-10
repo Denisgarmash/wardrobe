@@ -242,3 +242,17 @@ test('photos left over from an import that was cut short are cleared at the next
   await clearImportLeftovers()
   expect(await db.importPhotos.count()).toBe(0)
 })
+
+test('photos that vanish from the holding table just before the swap abort the import', async () => {
+  await seed()
+  const file = await exportWardrobe()
+  await addPlace('Балкон')
+  const before = await snapshot()
+  // Another tab clears the holding table at the last moment.
+  const transaction = db.transaction.bind(db)
+  vi.spyOn(db, 'transaction').mockImplementationOnce(((...args: Parameters<typeof db.transaction>) =>
+    db.importPhotos.clear().then(() => transaction(...args))) as typeof db.transaction)
+  await expectError(importWardrobe(file), 'corrupt')
+  vi.restoreAllMocks()
+  expect(await snapshot()).toEqual(before)
+})
