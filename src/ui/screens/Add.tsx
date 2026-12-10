@@ -105,7 +105,7 @@ export function Add() {
         </>
       ) : (
         <>
-          <div className="photo">
+          <div className="photo small">
             {previewUrl && <img src={previewUrl} alt="" />}
             <button type="button" className="tag" onClick={() => setPicked(null)}>
               {uk.add.retake}
@@ -116,12 +116,14 @@ export function Add() {
             <summary>{uk.add.more}</summary>
             <ItemForm value={form} onChange={setForm} />
           </details>
+          <div className="actions two">
           <button type="button" className="btn pri" disabled={!canSave} onClick={() => void save(false)}>
             {uk.add.save}
           </button>
           <button type="button" className="btn sec" disabled={!canSave} onClick={() => void save(true)}>
             {uk.add.saveMore}
           </button>
+          </div>
         </>
       )}
     </main>

@@ -572,3 +572,26 @@ label.btn {
   font-size: 14px;
   margin: 0 0 8px;
 }
+
+.photo {
+  margin-bottom: 8px;
+}
+
+.photo.small img {
+  max-height: 34vh;
+}
+
+/* Keeps the save buttons in reach under the long list of types. */
+.actions {
+  position: sticky;
+  bottom: 0;
+  background: var(--card);
+  padding: 2px 0 calc(12px + env(safe-area-inset-bottom));
+  margin-top: 8px;
+  z-index: 2;
+}
+
+.actions.two {
+  display: flex;
+  gap: 8px;
+}
