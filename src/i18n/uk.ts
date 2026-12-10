@@ -104,4 +104,40 @@ export const uk = {
     out: 'На вихід',
     home: 'Домашнє',
   },
+  kinds: {
+    women: 'Жіночий',
+    men: 'Чоловічий',
+  },
+  noPlace: 'не вказано',
+  back: 'Назад',
+  close: 'Закрити',
+  cancel: 'Скасувати',
+  onboarding: {
+    title: 'Який у тебе гардероб?',
+    hint: 'Від цього залежить список типів речей. Потім можна змінити в налаштуваннях.',
+  },
+  wardrobe: {
+    search: 'Пошук по типу, місцю, коментарю',
+    empty: 'Тут поки порожньо. Додай першу річ кнопкою «+».',
+    nothingFound: 'Нічого не знайдено. Спробуй зняти частину фільтрів.',
+    add: 'Додати річ',
+    settings: 'Налаштування',
+  },
+  filters: {
+    type: 'Тип',
+    season: 'Сезон',
+    colour: 'Колір',
+    place: 'Місце',
+    clear: 'Скинути фільтри',
+    noPlaces: 'Місць ще немає. Їх можна додати, коли додаєш річ.',
+  },
 } as const
+
+/** '1 річ', '2 речі', '5 речей'. */
+export function things(n: number): string {
+  const lastTwo = n % 100
+  const last = n % 10
+  if (last === 1 && lastTwo !== 11) return `${n} річ`
+  if (last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14)) return `${n} речі`
+  return `${n} речей`
+}

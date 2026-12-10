@@ -1,0 +1,34 @@
+import { useLiveQuery } from 'dexie-react-hooks'
+import { useEffect, useRef, useState } from 'react'
+import { getThumb } from '../../db/items'
+import { useImageUrl } from '../useImageUrl'
+
+/** True once the element has come near the viewport. Stays true afterwards. */
+function useNearViewport<T extends Element>(): [React.RefObject<T | null>, boolean] {
+  const ref = useRef<T>(null)
+  const [near, setNear] = useState(typeof IntersectionObserver === 'undefined')
+  useEffect(() => {
+    if (near || !ref.current) return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) setNear(true)
+      },
+      { rootMargin: '400px' },
+    )
+    observer.observe(ref.current)
+    return () => observer.disconnect()
+  }, [near])
+  return [ref, near]
+}
+
+/** A square thumbnail of a thing. Loads only when it is about to be seen, so a long grid stays light. */
+export function PhotoTile({ itemId }: { itemId: string }) {
+  const [ref, near] = useNearViewport<HTMLDivElement>()
+  const thumb = useLiveQuery(() => (near ? getThumb(itemId) : undefined), [itemId, near])
+  const url = useImageUrl(thumb)
+  return (
+    <div className="tile" ref={ref}>
+      {url && <img src={url} alt="" loading="lazy" />}
+    </div>
+  )
+}
