@@ -26,5 +26,11 @@ export function patchSettings(patch: Partial<Settings>): Promise<void> {
 
 /** Records that the wardrobe changed, for the backup reminder. */
 export function touchChange(): Promise<void> {
-  return patchSettings({ lastChangeAt: Date.now() })
+  return write(() =>
+    db.transaction('rw', db.settings, async () => {
+      const current = await getSettings()
+      const now = Date.now()
+      await db.settings.put({ ...current, lastChangeAt: now, unsavedSince: current.unsavedSince ?? now, key: 'app' })
+    }),
+  )
 }

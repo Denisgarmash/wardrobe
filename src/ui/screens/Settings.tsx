@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { patchSettings } from '../../db/settings'
 import type { ThemeChoice, WardrobeKind } from '../../domain/types'
 import { things, uk } from '../../i18n/uk'
+import { BackupRows } from '../components/BackupRows'
 import { SubScreen } from '../components/SubScreen'
 import { formatBytes } from '../formatBytes'
 import { useCustomTypes, useItems, usePlaces, useSettings } from '../hooks'
@@ -119,6 +120,7 @@ export function Settings() {
         </span>
         <span className="arr">›</span>
       </Link>
+      <BackupRows currentCount={total} />
       <div className="set" style={{ borderBottom: 0 }}>
         <span>
           {uk.settings.storage}

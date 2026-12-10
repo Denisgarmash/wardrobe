@@ -11,6 +11,8 @@ export class WardrobeDb extends Dexie {
   places!: Table<Place, string>
   customTypes!: Table<CustomType, string>
   settings!: Table<SettingsRow, string>
+  /** Photos of a backup being imported, held here until the whole file has been read and checked. */
+  importPhotos!: Table<ItemPhotos, string>
 
   constructor() {
     super('wardrobe')
@@ -21,6 +23,7 @@ export class WardrobeDb extends Dexie {
       customTypes: 'id',
       settings: 'key',
     })
+    this.version(2).stores({ importPhotos: 'itemId' })
   }
 }
 

@@ -38,6 +38,7 @@ export function addItem(input: NewItem, photo: StoredImage, thumb: StoredImage):
         lastPlaceId: item.placeId,
         lastPurpose: item.purpose,
         lastChangeAt: now,
+        unsavedSince: settings.unsavedSince ?? now,
       })
       return item
     }),

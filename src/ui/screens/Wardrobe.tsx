@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { filterItems, isEmptyFilter, type ItemFilter } from '../../domain/filter'
 import { things, uk } from '../../i18n/uk'
+import { BackupReminder } from '../components/BackupReminder'
 import { FilterBar } from '../components/FilterBar'
 import { PhotoTile } from '../components/PhotoTile'
 import { useItems, usePlaces } from '../hooks'
@@ -30,6 +31,7 @@ export function Wardrobe() {
           ⚙
         </Link>
       </header>
+      <BackupReminder />
 
       {items.length === 0 ? (
         <p className="empty">{uk.wardrobe.empty}</p>

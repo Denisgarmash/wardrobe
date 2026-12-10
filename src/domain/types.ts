@@ -82,6 +82,8 @@ export interface Settings {
   lastPlaceId?: string
   lastPurpose?: Purpose
   lastChangeAt?: number
+  /** When the first change since the last backup was made. Not set when everything is backed up. */
+  unsavedSince?: number
   lastExportAt?: number
   reminderDismissedAt?: number
 }
