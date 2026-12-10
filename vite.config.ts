@@ -1,9 +1,53 @@
 import react from '@vitejs/plugin-react'
+import { VitePWA } from 'vite-plugin-pwa'
 import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   base: '/wardrobe/',
-  plugins: [react()],
+  plugins: [
+    react(),
+    VitePWA({
+      // "prompt" without a prompt: a new version waits until the app is closed and takes over on the
+      // next launch, so the page never reloads under a half-filled form.
+      registerType: 'prompt',
+      injectRegister: 'auto',
+      includeAssets: ['icons/icon.svg', 'icons/apple-touch-icon.png'],
+      manifest: {
+        name: 'Гардероб',
+        short_name: 'Гардероб',
+        description: 'Усі твої речі в одному місці: що є і де лежить.',
+        lang: 'uk',
+        display: 'standalone',
+        start_url: '/wardrobe/',
+        scope: '/wardrobe/',
+        theme_color: '#ff7a1a',
+        background_color: '#ffffff',
+        icons: [
+          { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
+      },
+      workbox: {
+        // The app shell is cached up front. The background-removal engine (tens of megabytes) is not:
+        // it is cached the first time it is used, after the user agreed to the download.
+        globPatterns: ['**/*.{html,css,js,svg,png,webmanifest}'],
+        globIgnores: ['**/ort*', '**/worker-*'],
+        runtimeCaching: [
+          {
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && /\/assets\/(ort|worker-)/.test(url.pathname),
+            handler: 'CacheFirst',
+            options: { cacheName: 'bg-engine' },
+          },
+          {
+            urlPattern: ({ url }) => url.hostname === 'staticimgly.com',
+            handler: 'CacheFirst',
+            options: { cacheName: 'bg-model', cacheableResponse: { statuses: [0, 200] } },
+          },
+        ],
+      },
+    }),
+  ],
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
