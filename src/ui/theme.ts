@@ -1,4 +1,6 @@
-export type ThemeChoice = 'auto' | 'light' | 'dark'
+import type { ThemeChoice } from '../domain/types'
+
+export type { ThemeChoice }
 
 const DARK_QUERY = '(prefers-color-scheme: dark)'
 
