@@ -1,13 +1,17 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { clearImportLeftovers } from './backup/import'
+import { removeStaleBgCaches } from './bg/cleanCaches'
 import { ensurePersistent } from './db/persist'
 import { App } from './ui/App'
-import { applyTheme } from './ui/theme'
+import { applyTheme, storedTheme } from './ui/theme'
 import './ui/theme.css'
 import './ui/app.css'
 
-applyTheme('auto')
+applyTheme(storedTheme())
 void ensurePersistent()
+void clearImportLeftovers()
+void removeStaleBgCaches()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

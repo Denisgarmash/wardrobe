@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { GROUP_ORDER, typesFor } from '../domain/catalog'
+import { BUILT_IN_TYPES, GROUP_ORDER, typesFor } from '../domain/catalog'
 import type { GroupId } from '../domain/types'
 import { uk } from '../i18n/uk'
 import { useCustomTypes, useSettings } from './hooks'
@@ -31,4 +31,21 @@ export function useTypeNames(): { typeName(id: string): string; groups: TypeGrou
     })).filter((g) => g.types.length > 0 || g.group === 'own')
     return { typeName, groups }
   }, [settings?.kind, customTypes])
+}
+
+/**
+ * The groups for the filter: the types on offer plus the built-in types that saved things still use.
+ * After the wardrobe kind is switched, a saved dress can be found even though dresses are no longer offered.
+ */
+export function withUsedTypes(groups: TypeGroup[], used: Set<string>): TypeGroup[] {
+  const present = new Set(groups.flatMap((g) => g.types.map((t) => t.id)))
+  const extra = BUILT_IN_TYPES.filter((t) => used.has(t.id) && !present.has(t.id))
+  if (extra.length === 0) return groups
+  return GROUP_ORDER.map((group) => ({
+    group,
+    types: [
+      ...(groups.find((g) => g.group === group)?.types ?? []),
+      ...extra.filter((t) => t.group === group).map((t) => ({ id: t.id, name: builtInNames[t.id] })),
+    ],
+  })).filter((g) => g.types.length > 0 || g.group === 'own')
 }

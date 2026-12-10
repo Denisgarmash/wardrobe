@@ -6,6 +6,7 @@ import { uk } from '../../i18n/uk'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { PhotoTile } from '../components/PhotoTile'
 import { useItems } from '../hooks'
+import { attempt } from '../attempt'
 import { useToast } from '../toast'
 import { useTypeNames } from '../useTypeNames'
 
@@ -34,9 +35,8 @@ export function Discarded() {
                 <button
                   type="button"
                   className="chip on"
-                  onClick={() => {
-                    void restoreItem(item.id)
-                    toast.show(uk.discarded.restored)
+                  onClick={async () => {
+                    if (await attempt(toast, () => restoreItem(item.id))) toast.show(uk.discarded.restored)
                   }}
                 >
                   {uk.discarded.restore}
@@ -56,7 +56,7 @@ export function Discarded() {
           confirmLabel={uk.discarded.deleteForever}
           onCancel={() => setDeleting(null)}
           onConfirm={() => {
-            void deleteItemForever(deleting)
+            void attempt(toast, () => deleteItemForever(deleting))
             setDeleting(null)
           }}
         />

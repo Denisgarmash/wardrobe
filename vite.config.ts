@@ -1,8 +1,14 @@
+import { readFileSync } from 'node:fs'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import { defineConfig } from 'vitest/config'
 
+const version = (name: string): string => JSON.parse(readFileSync(`node_modules/${name}/package.json`, 'utf8')).version
+// Names the caches of the background-removal engine and model, so an upgrade does not leave the old ones behind.
+const bgVersion = `${version('@imgly/background-removal')}-${version('onnxruntime-web')}`
+
 export default defineConfig({
+  define: { __BG_VERSION__: JSON.stringify(bgVersion) },
   base: '/wardrobe/',
   plugins: [
     react(),
@@ -21,7 +27,7 @@ export default defineConfig({
         start_url: '/wardrobe/',
         scope: '/wardrobe/',
         theme_color: '#ff7a1a',
-        background_color: '#ffffff',
+        background_color: '#ecebe8',
         icons: [
           { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },
@@ -40,12 +46,12 @@ export default defineConfig({
           {
             urlPattern: ({ url, sameOrigin }) => sameOrigin && /\/assets\/(ort|worker-)/.test(url.pathname),
             handler: 'CacheFirst',
-            options: { cacheName: 'bg-engine' },
+            options: { cacheName: `bg-engine-${bgVersion}` },
           },
           {
             urlPattern: ({ url }) => url.hostname === 'staticimgly.com',
             handler: 'CacheFirst',
-            options: { cacheName: 'bg-model', cacheableResponse: { statuses: [0, 200] } },
+            options: { cacheName: `bg-model-${bgVersion}`, cacheableResponse: { statuses: [0, 200] } },
           },
         ],
       },

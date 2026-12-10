@@ -9,7 +9,7 @@ import type { Item } from '../domain/types'
 import { bytesOf, img, resetDb } from '../test/db'
 import { exportWardrobe, recordExport } from './export'
 import { BACKUP_FORMAT, BACKUP_VERSION } from './format'
-import { BackupImportError, importWardrobe, readBackupSummary } from './import'
+import { BackupImportError, clearImportLeftovers, importWardrobe, readBackupSummary } from './import'
 
 beforeEach(async () => {
   await resetDb()
@@ -221,5 +221,24 @@ test('a backup with the same thing twice is refused and changes nothing', async 
   await expectError(importWardrobe(craftedBackup(BACKUP_VERSION, ['a', 'a'])), 'corrupt')
   expect(await snapshot()).toEqual(before)
   expect(await db.photos.count()).toBe(3)
+  expect(await db.importPhotos.count()).toBe(0)
+})
+
+test('a second import while one is running is refused and the first one completes', async () => {
+  await seed()
+  const file = await exportWardrobe()
+  const count = await db.items.count()
+  const first = importWardrobe(file)
+  await expectError(importWardrobe(file), 'busy')
+  await first
+  expect(await db.items.count()).toBe(count)
+  expect(await db.photos.count()).toBe(count)
+  // The lock is released: the next import works.
+  await importWardrobe(file)
+})
+
+test('photos left over from an import that was cut short are cleared at the next start', async () => {
+  await db.importPhotos.put({ itemId: 'x', photo: img(1), thumb: img(2) })
+  await clearImportLeftovers()
   expect(await db.importPhotos.count()).toBe(0)
 })

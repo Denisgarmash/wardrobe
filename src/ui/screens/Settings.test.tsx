@@ -100,3 +100,10 @@ test('deleting an own type moves its things to "other"', async () => {
   await waitFor(async () => expect(await listCustomTypes()).toHaveLength(0))
   expect((await getItem(item.id))?.typeId).toBe(OTHER_TYPE_ID)
 })
+
+test('an own type named like a built-in one is refused in settings', async () => {
+  renderApp('/settings/types')
+  await userEvent.click(await screen.findByRole('button', { name: uk.names.newType }))
+  await userEvent.type(screen.getByPlaceholderText(uk.add.ownTypePlaceholder), 'Худі{Enter}')
+  expect(await screen.findByText(uk.errors.duplicateName)).toBeInTheDocument()
+})

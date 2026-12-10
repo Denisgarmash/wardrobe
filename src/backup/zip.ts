@@ -8,6 +8,8 @@ export interface ZipEntry {
   /** 0 = stored as is, 8 = deflated. */
   method: number
   compressedSize: number
+  /** The size after unpacking, as the file declares it. */
+  size: number
   headerOffset: number
 }
 
@@ -66,6 +68,7 @@ export async function readZipDirectory(file: Blob): Promise<ZipDirectory> {
       name: decoder.decode(central.subarray(p + 46, p + 46 + nameLength)),
       method: cv.getUint16(p + 10, true),
       compressedSize: cv.getUint32(p + 20, true),
+      size: cv.getUint32(p + 24, true),
       headerOffset: cv.getUint32(p + 42, true),
     })
     p += 46 + nameLength + extraLength + commentLength
@@ -73,8 +76,13 @@ export async function readZipDirectory(file: Blob): Promise<ZipDirectory> {
   return { ok: true, entries }
 }
 
-/** The contents of one entry. Throws when the entry does not fit the file or uses an unknown compression. */
-export async function readZipEntry(file: Blob, entry: ZipEntry): Promise<Uint8Array<ArrayBuffer>> {
+/**
+ * The contents of one entry. Throws when the entry does not fit the file, uses an unknown compression or
+ * is larger than `maxSize`. An entry never unpacks to more than the size it declares, so a small file
+ * cannot blow up in memory.
+ */
+export async function readZipEntry(file: Blob, entry: ZipEntry, maxSize = Infinity): Promise<Uint8Array<ArrayBuffer>> {
+  if (entry.size > maxSize || entry.compressedSize > maxSize) throw new Error('zip-entry-too-large')
   const header = view(await blobBytes(file.slice(entry.headerOffset, entry.headerOffset + 30)))
   if (header.byteLength < 30 || header.getUint32(0, true) !== LOCAL_SIG) throw new Error('zip-entry')
   const start = entry.headerOffset + 30 + header.getUint16(26, true) + header.getUint16(28, true)
@@ -82,6 +90,10 @@ export async function readZipEntry(file: Blob, entry: ZipEntry): Promise<Uint8Ar
   if (stop > file.size) throw new Error('zip-entry')
   const raw = await blobBytes(file.slice(start, stop))
   if (entry.method === 0) return new Uint8Array(raw)
-  if (entry.method === 8) return inflateSync(raw)
+  if (entry.method === 8) {
+    const unpacked = inflateSync(raw, { out: new Uint8Array(entry.size) })
+    if (unpacked.length !== entry.size) throw new Error('zip-entry')
+    return new Uint8Array(unpacked)
+  }
   throw new Error('zip-entry')
 }

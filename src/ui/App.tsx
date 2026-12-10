@@ -1,7 +1,8 @@
 import { useEffect } from 'react'
-import { HashRouter, Route, Routes } from 'react-router'
+import { HashRouter, Navigate, Route, Routes } from 'react-router'
 import { useSettings } from './hooks'
 import { useCutoutQueue } from './useCutoutQueue'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import { ModelConsent } from './components/ModelConsent'
 import { ToastProvider } from './components/Toast'
 import { Add } from './screens/Add'
@@ -38,6 +39,7 @@ export function AppRoutes() {
       <Route path="/settings" element={<Settings />} />
       <Route path="/settings/places" element={<Places />} />
       <Route path="/settings/types" element={<CustomTypes />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
     </WardrobeStateProvider>
     <ModelConsent />
@@ -49,7 +51,9 @@ export function App() {
   return (
     <HashRouter>
       <div className="app">
-        <AppRoutes />
+        <ErrorBoundary>
+          <AppRoutes />
+        </ErrorBoundary>
       </div>
     </HashRouter>
   )

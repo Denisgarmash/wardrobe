@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import { addItem, getItem, getPhotos } from '../db/items'
+import { addItem, deleteItemForever, getItem, getPhotos } from '../db/items'
 import { patchSettings } from '../db/settings'
 import type { StoredImage } from '../domain/types'
 import { bytesOf, img, resetDb } from '../test/db'
@@ -215,4 +215,19 @@ test('stop during a run finishes the thing in hand and takes no more', async () 
   )
   await queue.whenIdle()
   expect(calls).toEqual([1])
+})
+
+test('a thing deleted while its cut-out is being made is not brought back, and the next one is processed', async () => {
+  const gone = await addAt(1000, 1)
+  const kept = await addAt(2000, 2)
+  const remover: Remover = {
+    async remove(photo) {
+      if (new Uint8Array(photo.bytes)[0] === 1) await deleteItemForever(gone.id)
+      return img(9)
+    },
+  }
+  await startQueue(remover, thumb).whenIdle()
+  expect(await getItem(gone.id)).toBeUndefined()
+  expect(await getPhotos(gone.id)).toBeUndefined()
+  expect((await getItem(kept.id))?.cutoutStatus).toBe('done')
 })

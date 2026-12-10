@@ -14,7 +14,10 @@ export function CustomTypes() {
         emptyText={uk.names.noTypes}
         addLabel={uk.names.newType}
         addPlaceholder={uk.add.ownTypePlaceholder}
-        onAdd={addCustomType}
+        onAdd={async (name) => {
+          // In the list of own types a built-in name is a duplicate, not something to add.
+          if (!(await addCustomType(name)).id.startsWith('own:')) throw new Error('duplicate-name')
+        }}
         onRename={renameCustomType}
         onDelete={deleteCustomType}
         deleteWarning={async (row) => {

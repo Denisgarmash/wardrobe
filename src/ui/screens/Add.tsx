@@ -1,11 +1,12 @@
 import { useRef, useState, type ChangeEvent } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link } from 'react-router'
 import { StorageFullError } from '../../db/db'
 import { addItem } from '../../db/items'
-import type { StoredImage } from '../../domain/types'
+import type { ColourId, StoredImage } from '../../domain/types'
 import { uk } from '../../i18n/uk'
 import { suggestColour } from '../../media/colour'
 import { compressPhoto, PhotoDecodeError } from '../../media/compress'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { ItemForm } from '../components/ItemForm'
 import { TypePicker } from '../components/TypePicker'
 import { usePlaces, useSettings } from '../hooks'
@@ -13,10 +14,11 @@ import { EMPTY_FORM, toNewItem, type ItemFormValue } from '../itemForm'
 import { resolveDrafts } from '../resolveDrafts'
 import { useScrollTop } from '../wardrobeState'
 import { useToast } from '../toast'
+import { useGoBack } from '../useGoBack'
 import { useImageUrl } from '../useImageUrl'
 
 export function Add() {
-  const navigate = useNavigate()
+  const goBack = useGoBack('/')
   const toast = useToast()
   const settings = useSettings()
   const places = usePlaces()
@@ -24,6 +26,9 @@ export function Add() {
   const [busy, setBusy] = useState(false)
   const [form, setForm] = useState<ItemFormValue>(EMPTY_FORM)
   const cameraRef = useRef<HTMLInputElement>(null)
+  /** The colour the app last suggested, to tell a suggestion from a choice made by hand. */
+  const suggested = useRef<ColourId | undefined>(undefined)
+  const [leaving, setLeaving] = useState(false)
   const previewUrl = useImageUrl(picked?.photo)
   useScrollTop()
 
@@ -39,9 +44,13 @@ export function Add() {
       setPicked({ photo, thumb })
       // Things are usually photographed one shelf at a time, so the last place and purpose carry over.
       const lastPlace = places.find((p) => p.id === settings.lastPlaceId)
+      const colour = suggestColour(pixels)
+      const before = suggested.current
+      suggested.current = colour
       setForm((current) => ({
         ...current,
-        colour: suggestColour(pixels),
+        // A retake updates a suggested colour but leaves one the user picked.
+        colour: current.colour === undefined || current.colour === before ? colour : current.colour,
         placeId: current.placeId ?? lastPlace?.id,
         purpose: current.purpose ?? settings.lastPurpose,
       }))
@@ -67,10 +76,11 @@ export function Add() {
     if (andOneMore) {
       setPicked(null)
       setForm(EMPTY_FORM)
+      suggested.current = undefined
       toast.show(uk.add.saved)
       cameraRef.current?.click()
     } else {
-      navigate('/')
+      goBack()
     }
   }
 
@@ -80,9 +90,23 @@ export function Add() {
     <main className="screen">
       <header className="bar">
         <h1>{uk.add.title}</h1>
-        <Link className="ico" to="/" aria-label={uk.close}>
-          ✕
-        </Link>
+        {picked ? (
+          <button type="button" className="ico" aria-label={uk.close} onClick={() => setLeaving(true)}>
+            ✕
+          </button>
+        ) : (
+          <Link
+            className="ico"
+            to="/"
+            aria-label={uk.close}
+            onClick={(e) => {
+              e.preventDefault()
+              goBack()
+            }}
+          >
+            ✕
+          </Link>
+        )}
       </header>
 
       <input
@@ -132,6 +156,14 @@ export function Add() {
           </button>
           </div>
         </>
+      )}
+      {leaving && (
+        <ConfirmDialog
+          message={uk.add.leaveQuestion}
+          confirmLabel={uk.add.leave}
+          onCancel={() => setLeaving(false)}
+          onConfirm={goBack}
+        />
       )}
     </main>
   )

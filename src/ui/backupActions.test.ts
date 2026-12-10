@@ -93,3 +93,9 @@ test('when sharing is not possible the file is downloaded instead', async () => 
   expect(click).toHaveBeenCalledOnce()
   expect((await getSettings()).lastExportAt).toBeTypeOf('number')
 })
+
+test('a second tap while the backup is being made does not make a second file', async () => {
+  const click = anchorClick()
+  await Promise.all([saveBackup(toast), saveBackup(toast)])
+  expect(click).toHaveBeenCalledOnce()
+})

@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef } from 'react'
 import { startQueue, type CutoutQueue } from '../bg/queue'
 import { createRemover, cutoutThumb } from '../bg/remover'
+import { onCutoutRetry } from '../bg/signal'
 import { countPendingCutouts } from '../db/items'
 import { useSettings } from './hooks'
 
@@ -22,6 +23,8 @@ export function useCutoutQueue(): void {
       queue.current = null
     }
   }, [])
+
+  useEffect(() => onCutoutRetry(() => queue.current?.kick(true)), [])
 
   const settings = useSettings()
   const pending = useLiveQuery(countPendingCutouts)

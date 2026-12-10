@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { uk } from '../../i18n/uk'
+import { attempt } from '../attempt'
 import { nameErrorText } from '../nameError'
+import { useToast } from '../toast'
 import { ConfirmDialog } from './ConfirmDialog'
 import { InlineName } from './InlineName'
 
@@ -24,6 +26,7 @@ interface Props {
 
 /** A list of user-kept names with add, rename and delete. Used for places and own types. */
 export function NameList({ items, emptyText, addLabel, addPlaceholder, onAdd, onRename, onDelete, deleteWarning }: Props) {
+  const toast = useToast()
   const [editing, setEditing] = useState<{ id: string; name: string; error?: string } | null>(null)
   const [deleting, setDeleting] = useState<{ id: string; message: string } | null>(null)
 
@@ -104,7 +107,7 @@ export function NameList({ items, emptyText, addLabel, addPlaceholder, onAdd, on
           confirmLabel={uk.names.remove}
           onCancel={() => setDeleting(null)}
           onConfirm={() => {
-            void onDelete(deleting.id)
+            void attempt(toast, () => onDelete(deleting.id))
             setDeleting(null)
           }}
         />

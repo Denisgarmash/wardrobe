@@ -31,7 +31,7 @@ test('asks before the first download; accepting records the consent', async () =
 test('declining turns removal off and the waiting things keep their photo', async () => {
   const item = await addItem({ typeId: 'jeans' }, img(1), img(2))
   renderApp('/')
-  await userEvent.click(await screen.findByRole('button', { name: uk.bg.notNow }))
+  await userEvent.click(await screen.findByRole('button', { name: uk.bg.decline }))
   await waitFor(async () => expect((await getSettings()).bgRemoval).toBe(false))
   expect((await getSettings()).bgModelConsent).toBe(false)
   await waitFor(async () => expect((await getItem(item.id))?.cutoutStatus).toBe('none'))

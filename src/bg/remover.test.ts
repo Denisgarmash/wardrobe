@@ -68,3 +68,18 @@ test('an idle worker is shut down to free the model’s memory', async () => {
   await vi.advanceTimersByTimeAsync(IDLE_MS + 1)
   expect(worker.terminated).toBe(true)
 })
+
+test('new work keeps the worker alive past the idle time', async () => {
+  const remover = createRemover()
+  const first = remover.remove(img(1))
+  const worker = FakeWorker.instances[0]
+  worker.answer(worker.posted[0].id)
+  await first
+  await vi.advanceTimersByTimeAsync(IDLE_MS - 1000)
+  const second = remover.remove(img(2))
+  await vi.advanceTimersByTimeAsync(2000)
+  expect(worker.terminated).toBe(false)
+  expect(FakeWorker.instances).toHaveLength(1)
+  worker.answer(worker.posted[1].id)
+  await second
+})

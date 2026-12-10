@@ -1,5 +1,6 @@
 import { useState, type ChangeEvent } from 'react'
 import { BackupImportError, importWardrobe, readBackupSummary } from '../../backup/import'
+import { requestCutoutRetry } from '../../bg/signal'
 import { StorageFullError } from '../../db/db'
 import { things, uk } from '../../i18n/uk'
 import { saveBackup } from '../backupActions'
@@ -33,6 +34,8 @@ export function BackupRows({ currentCount }: { currentCount: number }) {
     try {
       await importWardrobe(file, (done, total) => setBusy(`${uk.backup.importing} ${done} / ${total}`))
       toast.show(uk.backup.imported)
+      // The imported things may be waiting for a cut-out.
+      requestCutoutRetry()
     } catch (e) {
       if (e instanceof BackupImportError) toast.show(uk.backup.errors[e.code])
       else toast.show(e instanceof StorageFullError ? uk.errors.storageFull : uk.errors.generic)

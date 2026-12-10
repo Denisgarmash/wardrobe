@@ -98,3 +98,30 @@ test('the filter and the place in the grid survive opening a thing and coming ba
   expect(screen.getByRole('searchbox')).toHaveValue('паль')
   await waitFor(() => expect(scrollTo).toHaveBeenLastCalledWith(0, 640))
 })
+
+test('a saved type that the current wardrobe no longer offers can still be filtered', async () => {
+  await patchSettings({ kind: 'women' })
+  await addItem({ typeId: 'dress' }, img(1), img(2))
+  await addItem({ typeId: 'jeans' }, img(1), img(2))
+  await patchSettings({ kind: 'men' })
+  renderApp('/')
+  await waitFor(() => expect(tiles()).toHaveLength(2))
+  await userEvent.click(screen.getByRole('button', { name: uk.filters.type }))
+  await userEvent.click(screen.getByRole('button', { name: 'Сукня' }))
+  await waitFor(() => expect(tiles()).toHaveLength(1))
+})
+
+test('the filter chips say whether their panel is open', async () => {
+  await addItem({ typeId: 'jeans' }, img(1), img(2))
+  renderApp('/')
+  const season = await screen.findByRole('button', { name: uk.filters.season })
+  expect(screen.getByRole('group', { name: uk.filters.title })).toContainElement(season)
+  expect(season).toHaveAttribute('aria-expanded', 'false')
+  await userEvent.click(season)
+  expect(season).toHaveAttribute('aria-expanded', 'true')
+})
+
+test('an unknown address shows the wardrobe', async () => {
+  renderApp('/no-such-screen')
+  expect(await screen.findByText(uk.wardrobe.empty)).toBeInTheDocument()
+})

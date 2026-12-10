@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test'
-import { addThing, BIG_PHOTO, start } from './helpers'
+import { expect, test, type Page } from '@playwright/test'
+import { addThing, BIG_PHOTO, ROTATED_PHOTO, start } from './helpers'
 
 test('first launch: choose a kind, add a thing from a file, see it in the grid', async ({ page }) => {
   await start(page)
@@ -148,16 +148,16 @@ test('1,000 seeded things: the grid opens and scrolls', async ({ page }) => {
   await expect(page.locator('.cell').last().locator('img')).toBeVisible()
 })
 
-test('a 12-megapixel photo is stored at 1280 px on the long side', async ({ page }) => {
+async function storedSizes(page: Page, photo: string) {
   await start(page)
   await page.getByRole('link', { name: 'Додати річ' }).click()
-  await page.locator('#add-gallery').setInputFiles(BIG_PHOTO)
+  await page.locator('#add-gallery').setInputFiles(photo)
   await page.getByRole('button', { name: 'Джинси', exact: true }).click()
   await page.getByRole('button', { name: 'Зберегти', exact: true }).click()
-  await page.getByRole('button', { name: 'Не зараз' }).click()
+  await page.getByRole('button', { name: 'Без вирізання' }).click()
   await expect(page.locator('.tile img')).toHaveCount(1)
 
-  const sizes = await page.evaluate(
+  return page.evaluate(
     () =>
       new Promise<{ photo: number[]; thumb: number[] }>((resolve, reject) => {
         const open = indexedDB.open('wardrobe')
@@ -175,8 +175,18 @@ test('a 12-megapixel photo is stored at 1280 px on the long side', async ({ page
         }
       }),
   )
+}
+
+test('a 12-megapixel photo is stored at 1280 px on the long side', async ({ page }) => {
+  const sizes = await storedSizes(page, BIG_PHOTO)
   expect(sizes.photo).toEqual([1280, 960])
   expect(sizes.thumb).toEqual([320, 240])
+})
+
+test('a photo taken with the phone upright is stored upright', async ({ page }) => {
+  const sizes = await storedSizes(page, ROTATED_PHOTO)
+  expect(sizes.photo).toEqual([960, 1280])
+  expect(sizes.thumb).toEqual([240, 320])
 })
 
 test('the service worker controls the page on the first visit', async ({ page }) => {

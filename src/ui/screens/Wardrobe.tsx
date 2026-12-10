@@ -6,7 +6,7 @@ import { BackupReminder } from '../components/BackupReminder'
 import { FilterBar } from '../components/FilterBar'
 import { PhotoTile } from '../components/PhotoTile'
 import { useItems, usePlaces } from '../hooks'
-import { useTypeNames } from '../useTypeNames'
+import { useTypeNames, withUsedTypes } from '../useTypeNames'
 import { useWardrobeState } from '../wardrobeState'
 
 export function Wardrobe() {
@@ -35,6 +35,8 @@ export function Wardrobe() {
     [items, filter, typeName, placeNames],
   )
 
+  const filterGroups = useMemo(() => withUsedTypes(groups, new Set((items ?? []).map((i) => i.typeId))), [groups, items])
+
   if (!items) return null
   const filtered = !isEmptyFilter(filter)
 
@@ -60,7 +62,7 @@ export function Wardrobe() {
             value={filter.text ?? ''}
             onChange={(e) => setFilter({ ...filter, text: e.target.value })}
           />
-          <FilterBar value={filter} onChange={setFilter} groups={groups} places={places ?? []} />
+          <FilterBar value={filter} onChange={setFilter} groups={filterGroups} places={places ?? []} />
           <p className="count">{filtered ? `${things(shown.length)} ${uk.wardrobe.of} ${items.length}` : things(items.length)}</p>
           {shown.length === 0 && <p className="empty">{uk.wardrobe.nothingFound}</p>}
           <div className="grid">

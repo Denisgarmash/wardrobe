@@ -1,4 +1,6 @@
-import { OTHER_TYPE_ID } from '../domain/catalog'
+import { BUILT_IN_TYPES, OTHER_TYPE_ID } from '../domain/catalog'
+import { sameName } from '../domain/names'
+import { uk } from '../i18n/uk'
 import type { CustomType } from '../domain/types'
 import { db } from './db'
 import { namedList } from './named'
@@ -9,11 +11,30 @@ const customTypes = namedList<CustomType>(
   () => `own:${crypto.randomUUID()}`,
 )
 
+const builtInNames: Record<string, string> = uk.types
+
+function builtInByName(name: string): { id: string; name: string } | undefined {
+  const type = BUILT_IN_TYPES.find((t) => sameName(builtInNames[t.id] ?? '', name))
+  return type && { id: type.id, name: builtInNames[type.id] }
+}
+
 /** By name. */
 export const listCustomTypes = customTypes.list
-/** Returns the existing type when one has the same name. */
-export const addCustomType = customTypes.add
-export const renameCustomType = customTypes.rename
+/**
+ * Returns the existing type when one has the same name. A name that a built-in type already has gives
+ * that built-in type (its id does not start with `own:`) and stores nothing.
+ */
+export async function addCustomType(name: string): Promise<CustomType> {
+  const builtIn = builtInByName(name)
+  if (builtIn) return { ...builtIn, createdAt: 0 }
+  return customTypes.add(name)
+}
+
+/** Rejects with Error('duplicate-name') when another own type or a built-in one has the name. */
+export async function renameCustomType(id: string, name: string): Promise<void> {
+  if (builtInByName(name)) throw new Error('duplicate-name')
+  return customTypes.rename(id, name)
+}
 
 /** Deletes the own type and moves its things to the built-in "other". */
 export function deleteCustomType(id: string): Promise<void> {

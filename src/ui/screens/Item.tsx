@@ -1,17 +1,21 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useParams } from 'react-router'
 import { StorageFullError } from '../../db/db'
-import { discardItem, getItem, getPhotos, restoreItem, updateItem } from '../../db/items'
+import { discardItem, getItem, getPhotos, requestCutout, restoreItem, updateItem } from '../../db/items'
 import { COLOURS } from '../../domain/catalog'
 import type { Item as Thing } from '../../domain/types'
 import { uk } from '../../i18n/uk'
+import { requestCutoutRetry } from '../../bg/signal'
+import { attempt } from '../attempt'
+import { BackLink } from '../components/BackLink'
 import { ItemForm } from '../components/ItemForm'
 import { TypePicker } from '../components/TypePicker'
-import { usePlaces } from '../hooks'
+import { usePlaces, useSettings } from '../hooks'
 import { formFromItem, toNewItem, type ItemFormValue } from '../itemForm'
 import { resolveDrafts } from '../resolveDrafts'
 import { useToast } from '../toast'
+import { useGoBack } from '../useGoBack'
 import { useImageUrl } from '../useImageUrl'
 import { useTypeNames } from '../useTypeNames'
 import { useScrollTop } from '../wardrobeState'
@@ -27,8 +31,8 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 
 export function Item() {
   const { id = '' } = useParams()
-  const navigate = useNavigate()
   const toast = useToast()
+  const settings = useSettings()
   const { typeName } = useTypeNames()
   const places = usePlaces()
   // `null` means "looked and found nothing"; `undefined` means "still loading".
@@ -36,6 +40,7 @@ export function Item() {
   const photos = useLiveQuery(() => getPhotos(id), [id])
   const [form, setForm] = useState<ItemFormValue | null>(null)
   useScrollTop()
+  const goBack = useGoBack(item?.state === 'discarded' ? '/discarded' : '/')
 
   const hasCutout = Boolean(photos?.cutout)
   const showCutout = hasCutout && !item?.showOriginal
@@ -54,9 +59,9 @@ export function Item() {
   }
 
   async function discard(thing: Thing) {
-    await discardItem(thing.id)
-    toast.show(uk.item.discarded, { label: uk.item.undo, run: () => void restoreItem(thing.id) })
-    navigate('/')
+    if (!(await attempt(toast, () => discardItem(thing.id)))) return
+    toast.show(uk.item.discarded, { label: uk.item.undo, run: () => void attempt(toast, () => restoreItem(thing.id)) })
+    goBack()
   }
 
   async function saveEdit(thing: Thing, value: ItemFormValue) {
@@ -68,15 +73,23 @@ export function Item() {
     }
   }
 
+  async function makeCutout(thing: Thing) {
+    if (await attempt(toast, () => requestCutout(thing.id))) requestCutoutRetry()
+  }
+
+  const removalOn = Boolean(settings?.bgRemoval)
+  const canMakeCutout = removalOn && !hasCutout && (item.cutoutStatus === 'none' || item.cutoutStatus === 'failed')
+  const waitingForCutout = removalOn && !hasCutout && item.cutoutStatus === 'pending'
+
   const place = places?.find((p) => p.id === item.placeId)
   const colour = COLOURS.find((c) => c.id === item.colour)
 
   return (
     <main className="screen">
       <header className="bar">
-        <Link className="ico" to={item.state === 'discarded' ? '/discarded' : '/'} aria-label={uk.back}>
+        <BackLink to={item.state === 'discarded' ? '/discarded' : '/'} label={uk.back}>
           ←
-        </Link>
+        </BackLink>
         {!form && (
           <button type="button" className="ico" aria-label={uk.item.edit} onClick={() => setForm(formFromItem(item))}>
             ✎
@@ -90,7 +103,7 @@ export function Item() {
           <button
             type="button"
             className="tag"
-            onClick={() => void updateItem(item.id, { showOriginal: !item.showOriginal })}
+            onClick={() => void attempt(toast, () => updateItem(item.id, { showOriginal: !item.showOriginal }))}
           >
             {item.showOriginal ? uk.item.showCutout : uk.item.showOriginal}
           </button>
@@ -135,6 +148,13 @@ export function Item() {
           )}
           {item.comment && <div className="note">{item.comment}</div>}
 
+          {canMakeCutout && (
+            <button type="button" className="btn sec" onClick={() => void makeCutout(item)}>
+              {uk.item.makeCutout}
+            </button>
+          )}
+          {waitingForCutout && <p className="muted">{uk.item.cutoutPending}</p>}
+
           {item.state === 'active' ? (
             <button type="button" className="btn del" onClick={() => void discard(item)}>
               {uk.item.discard}
@@ -142,7 +162,7 @@ export function Item() {
           ) : (
             <>
               <p className="muted">{uk.item.inArchive}</p>
-              <button type="button" className="btn sec" onClick={() => void restoreItem(item.id)}>
+              <button type="button" className="btn sec" onClick={() => void attempt(toast, () => restoreItem(item.id))}>
                 {uk.discarded.restore}
               </button>
             </>

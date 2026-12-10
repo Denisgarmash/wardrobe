@@ -38,7 +38,12 @@ async function share(file: File, toast: ToastApi) {
  * Where the share sheet is needed, building the file and sharing it are two taps: the sheet only opens
  * right after a tap, and building the file takes longer than the browser is willing to wait.
  */
+let saving = false
+
 export async function saveBackup(toast: ToastApi): Promise<void> {
+  // A second tap while the file is being built would make a second file.
+  if (saving) return
+  saving = true
   try {
     const blob = await exportWardrobe()
     const file = new File([blob], backupFileName(new Date()), { type: 'application/zip' })
@@ -55,5 +60,7 @@ export async function saveBackup(toast: ToastApi): Promise<void> {
     toast.show(uk.backup.exported)
   } catch (e) {
     toast.show(e instanceof StorageFullError ? uk.errors.storageFull : uk.errors.generic)
+  } finally {
+    saving = false
   }
 }

@@ -59,16 +59,31 @@ export async function imageToStored(
   return { bytes: await blob.arrayBuffer(), mime: blob.type }
 }
 
+/**
+ * Reads the file as a picture, upright. A very large photo (50 megapixels and up) can be more than the
+ * device can hold at full size, so when the plain decode fails the browser is asked for a smaller one.
+ */
+async function decode(file: Blob): Promise<ImageBitmap> {
+  try {
+    return await createImageBitmap(file, { imageOrientation: 'from-image' })
+  } catch {
+    try {
+      return await createImageBitmap(file, {
+        imageOrientation: 'from-image',
+        resizeWidth: PHOTO_SIDE * 2,
+        resizeQuality: 'high',
+      })
+    } catch {
+      throw new PhotoDecodeError()
+    }
+  }
+}
+
 /** Turns a camera or gallery file into the stored photo, its thumbnail and a small pixel sample for the colour suggestion. */
 export async function compressPhoto(
   file: Blob,
 ): Promise<{ photo: StoredImage; thumb: StoredImage; pixels: ImageData }> {
-  let bitmap: ImageBitmap
-  try {
-    bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
-  } catch {
-    throw new PhotoDecodeError()
-  }
+  const bitmap = await decode(file)
   try {
     const photo = await imageToStored(bitmap, PHOTO_SIDE, 'image/webp')
     const thumb = await imageToStored(bitmap, THUMB_SIDE, 'image/webp')

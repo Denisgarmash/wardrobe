@@ -46,3 +46,22 @@ test('without WebP a cut-out falls back to PNG, which keeps its transparency', a
   const source = { width: 100, height: 100 } as ImageBitmap
   expect((await imageToStored(source, 320, 'image/webp', { alpha: true })).mime).toBe('image/png')
 })
+
+test('a photo too large to decode at full size is decoded smaller instead', async () => {
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    drawImage: () => {},
+    getImageData: () => ({ data: new Uint8ClampedArray(64 * 64 * 4), width: 64, height: 64 }),
+  } as unknown as CanvasRenderingContext2D)
+  vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((callback) => {
+    callback(new Blob(['x'], { type: 'image/webp' }))
+  })
+  const decode = vi.fn(async (_file: Blob, options?: ImageBitmapOptions) => {
+    if (!options?.resizeWidth) throw new Error('out of memory')
+    return { width: options.resizeWidth, height: 100, close: () => {} } as ImageBitmap
+  })
+  vi.stubGlobal('createImageBitmap', decode)
+  const result = await compressPhoto(new Blob(['x']))
+  expect(result.photo.mime).toBe('image/webp')
+  expect(decode).toHaveBeenCalledTimes(2)
+  expect(decode.mock.calls[1][1]).toMatchObject({ imageOrientation: 'from-image' })
+})

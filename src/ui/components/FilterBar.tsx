@@ -24,7 +24,7 @@ export function FilterBar({ value, onChange, groups, places }: Props) {
   const [open, setOpen] = useState<Panel | null>(null)
 
   const header = (panel: Panel, label: string, count: number) => (
-    <Chip selected={count > 0 || open === panel} onClick={() => setOpen(open === panel ? null : panel)}>
+    <Chip selected={count > 0 || open === panel} expanded={open === panel} onClick={() => setOpen(open === panel ? null : panel)}>
       {label}
       {count > 0 && <span className="chip-count"> {count}</span>}
     </Chip>
@@ -41,7 +41,7 @@ export function FilterBar({ value, onChange, groups, places }: Props) {
 
   return (
     <div className="filters">
-      <div className="chips" role="group" aria-label={uk.filters.type}>
+      <div className="chips" role="group" aria-label={uk.filters.title}>
         {header('type', uk.filters.type, value.typeIds?.length ?? 0)}
         {header('season', uk.filters.season, value.seasons?.length ?? 0)}
         {header('colour', uk.filters.colour, value.colours?.length ?? 0)}

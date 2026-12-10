@@ -23,6 +23,18 @@ export class BackupImportError extends Error {
   }
 }
 
+/** Far above what 1,000 things need; a file that claims more is not a wardrobe. */
+const MAX_JSON_BYTES = 64 * 1024 * 1024
+const MAX_PHOTO_BYTES = 32 * 1024 * 1024
+
+/** One import at a time: two would share the holding table and swap in a mix. */
+let importing = false
+
+/** Clears photos left in the holding table by an import that was cut short. For the start of the app. */
+export async function clearImportLeftovers(): Promise<void> {
+  if (!importing) await db.importPhotos.clear().catch(() => {})
+}
+
 interface Opened {
   entries: Map<string, ZipEntry>
   manifest: BackupManifest
@@ -39,7 +51,7 @@ async function open(file: Blob): Promise<Opened | { error: BackupError }> {
     const entry = entries.get(path)
     if (!entry) return undefined
     try {
-      return JSON.parse(strFromU8(await readZipEntry(file, entry)))
+      return JSON.parse(strFromU8(await readZipEntry(file, entry, MAX_JSON_BYTES)))
     } catch {
       return undefined
     }
@@ -64,6 +76,16 @@ export async function readBackupSummary(file: Blob): Promise<{ itemCount: number
  * live wardrobe swapped, in a single transaction, so a bad file or a full disk leaves it as it was.
  */
 export async function importWardrobe(file: Blob, onProgress?: (done: number, total: number) => void): Promise<void> {
+  if (importing) throw new BackupImportError('busy')
+  importing = true
+  try {
+    await runImport(file, onProgress)
+  } finally {
+    importing = false
+  }
+}
+
+async function runImport(file: Blob, onProgress?: (done: number, total: number) => void): Promise<void> {
   const opened = await open(file)
   if ('error' in opened) throw new BackupImportError(opened.error)
   const { entries, manifest, data } = opened
@@ -76,12 +98,15 @@ export async function importWardrobe(file: Blob, onProgress?: (done: number, tot
       for (const kind of PHOTO_KINDS) {
         const mime = data.photoMimes[item.id][kind]
         if (!mime) continue
-        const bytes = await readZipEntry(file, entries.get(photoPath(item.id, kind))!)
+        const bytes = await readZipEntry(file, entries.get(photoPath(item.id, kind))!, MAX_PHOTO_BYTES)
         row[kind] = { bytes: bytes.buffer, mime } satisfies StoredImage
       }
       await write(() => db.importPhotos.put(row))
       onProgress?.(++done, data.items.length)
     }
+
+    // Two things with the same id would have overwritten each other above.
+    if ((await db.importPhotos.count()) !== data.items.length) throw new Error('staging-mismatch')
 
     await write(() =>
       db.transaction('rw', [db.items, db.photos, db.places, db.customTypes, db.settings, db.importPhotos], async () => {
