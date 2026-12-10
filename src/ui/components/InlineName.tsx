@@ -8,10 +8,12 @@ interface Props {
   placeholder: string
   /** Rejects with Error('empty-name') or Error('duplicate-name') when the name cannot be used. */
   onSubmit: (name: string) => Promise<void>
+  /** Told what is in the field as the user types, and an empty string when they cancel. */
+  onDraft?: (name: string) => void
 }
 
 /** A dashed chip that turns into a small text field for typing a new name in place. */
-export function InlineName({ label, placeholder, onSubmit }: Props) {
+export function InlineName({ label, placeholder, onSubmit, onDraft }: Props) {
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
   const [error, setError] = useState<string>()
@@ -24,16 +26,21 @@ export function InlineName({ label, placeholder, onSubmit }: Props) {
     )
   }
 
-  const close = () => {
+  const reset = () => {
     setOpen(false)
     setName('')
     setError(undefined)
   }
 
+  const close = () => {
+    reset()
+    onDraft?.('')
+  }
+
   const submit = async () => {
     try {
       await onSubmit(name)
-      close()
+      reset()
     } catch (e) {
       setError(nameErrorText(e))
     }
@@ -48,7 +55,10 @@ export function InlineName({ label, placeholder, onSubmit }: Props) {
           value={name}
           placeholder={placeholder}
           aria-label={placeholder}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => {
+            setName(e.target.value)
+            onDraft?.(e.target.value)
+          }}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault()

@@ -1,6 +1,6 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, expect, test } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
 import { addItem, discardItem } from '../../db/items'
 import { addPlace } from '../../db/places'
 import { patchSettings } from '../../db/settings'
@@ -71,4 +71,30 @@ test('a filter with no matches says so and can be cleared', async () => {
   expect(await screen.findByText(uk.wardrobe.nothingFound)).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: uk.filters.clear }))
   await waitFor(() => expect(tiles()).toHaveLength(1))
+})
+
+test('the filter and the place in the grid survive opening a thing and coming back', async () => {
+  await addItem({ typeId: 'jeans', seasons: ['summer'] }, img(1), img(2))
+  await addItem({ typeId: 'coat', seasons: ['winter'] }, img(1), img(2))
+  const scrollTo = vi.spyOn(window, 'scrollTo')
+  renderApp('/')
+  await waitFor(() => expect(tiles()).toHaveLength(2))
+  await userEvent.click(screen.getByRole('button', { name: uk.filters.season }))
+  await userEvent.click(screen.getByRole('button', { name: uk.seasons.winter }))
+  await userEvent.type(screen.getByRole('searchbox'), 'паль')
+  await waitFor(() => expect(tiles()).toHaveLength(1))
+
+  Object.defineProperty(window, 'scrollY', { value: 640, configurable: true })
+  window.dispatchEvent(new Event('scroll'))
+  await userEvent.click(screen.getByRole('link', { name: /Пальто/ }))
+  await screen.findByRole('button', { name: uk.item.discard })
+  // The thing opens from its top, not from where the grid was scrolled to.
+  expect(scrollTo).toHaveBeenLastCalledWith(0, 0)
+  Object.defineProperty(window, 'scrollY', { value: 0, configurable: true })
+
+  await userEvent.click(screen.getByRole('link', { name: uk.back }))
+  await waitFor(() => expect(tiles()).toHaveLength(1))
+  expect(screen.getByText('1 річ з 2')).toBeInTheDocument()
+  expect(screen.getByRole('searchbox')).toHaveValue('паль')
+  await waitFor(() => expect(scrollTo).toHaveBeenLastCalledWith(0, 640))
 })

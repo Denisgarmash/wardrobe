@@ -6,7 +6,8 @@ export interface ToastAction {
 }
 
 export interface ToastApi {
-  show(message: string, action?: ToastAction): void
+  /** A sticky message stays until it is tapped or replaced; others fade after a few seconds. */
+  show(message: string, action?: ToastAction, options?: { sticky?: boolean }): void
 }
 
 export const ToastContext = createContext<ToastApi>({ show: () => {} })

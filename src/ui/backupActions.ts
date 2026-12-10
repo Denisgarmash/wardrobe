@@ -14,33 +14,43 @@ function download(file: File) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
-/**
- * Gets the file to the user. Returns false when the user backed out.
- *
- * An app installed to the iPhone home screen cannot be relied on to download a file, so there the
- * share sheet is used ("Save to Files"). Everywhere else a plain download is the least surprising.
- */
-async function deliver(file: File): Promise<boolean> {
+/** True in an app installed to the iPhone home screen, where a plain download cannot be relied on. */
+function mustShare(file: File): boolean {
   const installedOnIos = (navigator as { standalone?: boolean }).standalone === true
-  if (installedOnIos && navigator.canShare?.({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file] })
-      return true
-    } catch (e) {
-      if (e instanceof DOMException && e.name === 'AbortError') return false
-      // Sharing was refused for another reason; fall through to the download.
-    }
-  }
-  download(file)
-  return true
+  return installedOnIos && Boolean(navigator.canShare?.({ files: [file] }))
 }
 
-/** Makes a backup and gets it to the user as a file, telling them how it went. */
+/** Opens the share sheet ("Save to Files"). The backup counts only if the user went through with it. */
+async function share(file: File, toast: ToastApi) {
+  try {
+    await navigator.share({ files: [file] })
+  } catch (e) {
+    if (!(e instanceof DOMException && e.name === 'AbortError')) toast.show(uk.backupShare.failed)
+    return
+  }
+  await recordExport()
+  toast.show(uk.backup.exported)
+}
+
+/**
+ * Makes a backup and gets it to the user as a file, telling them how it went.
+ *
+ * Where the share sheet is needed, building the file and sharing it are two taps: the sheet only opens
+ * right after a tap, and building the file takes longer than the browser is willing to wait.
+ */
 export async function saveBackup(toast: ToastApi): Promise<void> {
   try {
     const blob = await exportWardrobe()
     const file = new File([blob], backupFileName(new Date()), { type: 'application/zip' })
-    if (!(await deliver(file))) return
+    if (mustShare(file)) {
+      toast.show(
+        uk.backupShare.ready,
+        { label: uk.backupShare.saveFile, run: () => void share(file, toast) },
+        { sticky: true },
+      )
+      return
+    }
+    download(file)
     await recordExport()
     toast.show(uk.backup.exported)
   } catch (e) {

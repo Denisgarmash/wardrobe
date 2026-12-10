@@ -34,7 +34,8 @@ export function ItemForm({ value, onChange }: Props) {
         <InlineName
           label={uk.add.newPlace}
           placeholder={uk.add.newPlacePlaceholder}
-          onSubmit={async (name) => onChange({ ...value, placeId: (await addPlace(name)).id })}
+          onSubmit={async (name) => onChange({ ...value, placeId: (await addPlace(name)).id, placeDraft: undefined })}
+          onDraft={(placeDraft) => onChange({ ...value, placeDraft })}
         />
       </div>
 

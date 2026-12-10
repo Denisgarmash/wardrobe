@@ -10,3 +10,6 @@ afterEach(() => {
 // jsdom has no object URLs; the app only needs them to be strings.
 URL.createObjectURL ??= () => 'blob:test'
 URL.revokeObjectURL ??= () => {}
+
+// jsdom does not scroll; the app only needs the call to exist.
+window.scrollTo = () => {}

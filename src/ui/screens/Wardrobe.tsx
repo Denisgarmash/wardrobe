@@ -1,18 +1,33 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo } from 'react'
 import { Link } from 'react-router'
-import { filterItems, isEmptyFilter, type ItemFilter } from '../../domain/filter'
+import { filterItems, isEmptyFilter } from '../../domain/filter'
 import { things, uk } from '../../i18n/uk'
 import { BackupReminder } from '../components/BackupReminder'
 import { FilterBar } from '../components/FilterBar'
 import { PhotoTile } from '../components/PhotoTile'
 import { useItems, usePlaces } from '../hooks'
 import { useTypeNames } from '../useTypeNames'
+import { useWardrobeState } from '../wardrobeState'
 
 export function Wardrobe() {
   const items = useItems('active')
   const places = usePlaces()
   const { typeName, groups } = useTypeNames()
-  const [filter, setFilter] = useState<ItemFilter>({})
+  // The filter and the scroll position outlive this screen, so coming back from a thing lands where the user was.
+  const { filter, setFilter, scrollY } = useWardrobeState()
+
+  useEffect(() => {
+    const remember = () => {
+      scrollY.current = window.scrollY
+    }
+    window.addEventListener('scroll', remember, { passive: true })
+    return () => window.removeEventListener('scroll', remember)
+  }, [scrollY])
+
+  const loaded = items !== undefined
+  useLayoutEffect(() => {
+    if (loaded) window.scrollTo(0, scrollY.current)
+  }, [loaded, scrollY])
 
   const placeNames = useMemo(() => new Map((places ?? []).map((p) => [p.id, p.name])), [places])
   const shown = useMemo(
@@ -46,7 +61,7 @@ export function Wardrobe() {
             onChange={(e) => setFilter({ ...filter, text: e.target.value })}
           />
           <FilterBar value={filter} onChange={setFilter} groups={groups} places={places ?? []} />
-          <p className="count">{filtered ? `${things(shown.length)} з ${items.length}` : things(items.length)}</p>
+          <p className="count">{filtered ? `${things(shown.length)} ${uk.wardrobe.of} ${items.length}` : things(items.length)}</p>
           {shown.length === 0 && <p className="empty">{uk.wardrobe.nothingFound}</p>}
           <div className="grid">
             {shown.map((item) => {

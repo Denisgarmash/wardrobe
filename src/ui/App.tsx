@@ -13,6 +13,7 @@ import { Places } from './screens/Places'
 import { Settings } from './screens/Settings'
 import { Wardrobe } from './screens/Wardrobe'
 import { applyTheme } from './theme'
+import { WardrobeStateProvider } from './WardrobeStateProvider'
 
 export function AppRoutes() {
   const settings = useSettings()
@@ -28,6 +29,7 @@ export function AppRoutes() {
 
   return (
     <ToastProvider>
+    <WardrobeStateProvider>
     <Routes>
       <Route path="/" element={<Wardrobe />} />
       <Route path="/add" element={<Add />} />
@@ -37,6 +39,7 @@ export function AppRoutes() {
       <Route path="/settings/places" element={<Places />} />
       <Route path="/settings/types" element={<CustomTypes />} />
     </Routes>
+    </WardrobeStateProvider>
     <ModelConsent />
     </ToastProvider>
   )

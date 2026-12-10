@@ -8,10 +8,12 @@ import { InlineName } from './InlineName'
 interface Props {
   value?: string
   onChange: (typeId: string) => void
+  /** Told what is typed into the "own type" field before it is confirmed. */
+  onDraft?: (name: string) => void
 }
 
 /** Every type on one screen: the recently used ones first, then the groups, then the user's own with a way to add one. */
-export function TypePicker({ value, onChange }: Props) {
+export function TypePicker({ value, onChange, onDraft }: Props) {
   const settings = useSettings()
   const { typeName, groups } = useTypeNames()
   const offered = new Set(groups.flatMap((g) => g.types.map((t) => t.id)))
@@ -45,6 +47,7 @@ export function TypePicker({ value, onChange }: Props) {
                 label={uk.add.ownType}
                 placeholder={uk.add.ownTypePlaceholder}
                 onSubmit={async (name) => onChange((await addCustomType(name)).id)}
+                onDraft={onDraft}
               />
             )}
           </div>

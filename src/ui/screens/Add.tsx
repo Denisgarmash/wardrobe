@@ -10,6 +10,8 @@ import { ItemForm } from '../components/ItemForm'
 import { TypePicker } from '../components/TypePicker'
 import { usePlaces, useSettings } from '../hooks'
 import { EMPTY_FORM, toNewItem, type ItemFormValue } from '../itemForm'
+import { resolveDrafts } from '../resolveDrafts'
+import { useScrollTop } from '../wardrobeState'
 import { useToast } from '../toast'
 import { useImageUrl } from '../useImageUrl'
 
@@ -23,6 +25,7 @@ export function Add() {
   const [form, setForm] = useState<ItemFormValue>(EMPTY_FORM)
   const cameraRef = useRef<HTMLInputElement>(null)
   const previewUrl = useImageUrl(picked?.photo)
+  useScrollTop()
 
   if (!settings || !places) return null
 
@@ -53,7 +56,7 @@ export function Add() {
     if (!picked) return
     setBusy(true)
     try {
-      await addItem(toNewItem(form), picked.photo, picked.thumb)
+      await addItem(toNewItem(await resolveDrafts(form)), picked.photo, picked.thumb)
     } catch (err) {
       // The form and the photo stay as they are, so nothing the user did is lost.
       toast.show(err instanceof StorageFullError ? uk.errors.storageFull : uk.errors.generic)
@@ -71,7 +74,7 @@ export function Add() {
     }
   }
 
-  const canSave = Boolean(form.typeId) && !busy
+  const canSave = Boolean(form.typeId || form.typeDraft?.trim()) && !busy
 
   return (
     <main className="screen">
@@ -111,7 +114,11 @@ export function Add() {
               {uk.add.retake}
             </button>
           </div>
-          <TypePicker value={form.typeId} onChange={(typeId) => setForm({ ...form, typeId })} />
+          <TypePicker
+            value={form.typeId}
+            onChange={(typeId) => setForm((f) => ({ ...f, typeId, typeDraft: undefined }))}
+            onDraft={(typeDraft) => setForm((f) => ({ ...f, typeDraft }))}
+          />
           <details className="more">
             <summary>{uk.add.more}</summary>
             <ItemForm value={form} onChange={setForm} />

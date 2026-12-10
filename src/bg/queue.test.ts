@@ -113,16 +113,6 @@ test('kick during a run picks up new things and never processes one twice', asyn
   expect(calls).toEqual([1, 2])
 })
 
-test('a stopped queue does no more work', async () => {
-  await addAt(1000, 1)
-  const { remover, calls } = fakeRemover()
-  const queue = startQueue(remover, thumb)
-  queue.stop()
-  await queue.whenIdle()
-  queue.kick()
-  await queue.whenIdle()
-  expect(calls.length).toBeLessThanOrEqual(1)
-})
 
 test('after giving up, kicks do nothing until a new thing is added', async () => {
   for (let n = 1; n <= 5; n++) await addAt(n * 1000, n)
@@ -141,7 +131,7 @@ test('after giving up, kicks do nothing until a new thing is added', async () =>
   expect(calls.length).toBeGreaterThan(3)
 })
 
-test('a forced kick tries again after giving up', async () => {
+test('a forced kick tries again after giving up, starting with the things that failed', async () => {
   for (let n = 1; n <= 5; n++) await addAt(n * 1000, n)
   const { remover, calls } = fakeRemover([1, 2, 3, 4, 5])
   const queue = startQueue(remover, thumb)
@@ -149,7 +139,7 @@ test('a forced kick tries again after giving up', async () => {
   expect(calls).toEqual([1, 2, 3])
   queue.kick(true)
   await queue.whenIdle()
-  expect(calls).toEqual([1, 2, 3, 4, 5])
+  expect(calls).toEqual([1, 2, 3, 1, 2, 3])
 })
 
 test('a thing that failed three times is left alone on later starts', async () => {
@@ -162,4 +152,67 @@ test('a thing that failed three times is left alone on later starts', async () =
   }
   expect(calls).toEqual([1, 1, 1])
   expect((await getItem(item.id))?.cutoutStatus).toBe('failed')
+})
+
+test('failures that end in giving up do not use up a thing’s attempts', async () => {
+  const items = []
+  for (let n = 1; n <= 4; n++) items.push(await addAt(n * 1000, n))
+  // Five starts with nothing working, as on a phone with no signal.
+  for (let start = 0; start < 5; start++) {
+    const broken = fakeRemover([1, 2, 3, 4])
+    await startQueue(broken.remover, thumb).whenIdle()
+    expect(broken.calls).toEqual([1, 2, 3])
+  }
+  expect((await getItem(items[0].id))?.cutoutAttempts ?? 0).toBe(0)
+  // The signal is back: everything gets its cut-out.
+  await startQueue(fakeRemover().remover, thumb).whenIdle()
+  for (const item of items) expect((await getItem(item.id))?.cutoutStatus).toBe('done')
+})
+
+test('a failure while offline is not held against the thing', async () => {
+  const item = await addAt(1000, 1)
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  const broken = fakeRemover([1])
+  await startQueue(broken.remover, thumb).whenIdle()
+  expect(broken.calls).toEqual([1])
+  expect((await getItem(item.id))?.cutoutAttempts ?? 0).toBe(0)
+})
+
+test('a forced kick puts failed things back in line', async () => {
+  const item = await addAt(1000, 1)
+  let broken = true
+  const remover: Remover = {
+    async remove() {
+      if (broken) throw new Error('boom')
+      return img(9)
+    },
+  }
+  const queue = startQueue(remover, thumb)
+  await queue.whenIdle()
+  expect((await getItem(item.id))?.cutoutStatus).toBe('failed')
+  broken = false
+  queue.kick()
+  await queue.whenIdle()
+  expect((await getItem(item.id))?.cutoutStatus).toBe('failed')
+  queue.kick(true)
+  await queue.whenIdle()
+  expect((await getItem(item.id))?.cutoutStatus).toBe('done')
+})
+
+test('stop during a run finishes the thing in hand and takes no more', async () => {
+  await addAt(1000, 1)
+  await addAt(2000, 2)
+  const calls: number[] = []
+  const queue = startQueue(
+    {
+      async remove(photo) {
+        calls.push(new Uint8Array(photo.bytes)[0])
+        queue.stop()
+        return img(9)
+      },
+    },
+    thumb,
+  )
+  await queue.whenIdle()
+  expect(calls).toEqual([1])
 })

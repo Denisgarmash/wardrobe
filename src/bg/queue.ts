@@ -1,9 +1,10 @@
 import {
+  countCutoutAttempts,
   getPhotos,
   listPendingCutouts,
-  markCutoutFailed,
   retryFailedCutouts,
   setCutout,
+  setCutoutStatus,
 } from '../db/items'
 import { getSettings } from '../db/settings'
 import type { StoredImage } from '../domain/types'
@@ -34,8 +35,8 @@ const MAX_FAILURES_IN_A_ROW = 3
  * Makes cut-outs for the things that are waiting for one, one at a time, oldest first.
  *
  * The waiting list lives in the database (`cutoutStatus: 'pending'`), so work left over when the app
- * was closed is picked up on the next start. Things that failed get another try on a later start, up
- * to a few times. A failure is never shown to the user: the thing simply keeps its original photo.
+ * was closed is picked up on the next start. Things that failed get another try on a later start; a
+ * thing whose photo keeps failing while others work is left alone after a few tries. A failure is never shown to the user: the thing simply keeps its original photo.
  */
 export function startQueue(
   remover: Remover,
@@ -61,9 +62,12 @@ export function startQueue(
       if (!hasNewThing) return
     }
     gaveUpAt = undefined
+    // Something changed that makes another try worthwhile, so the failed things get it too.
+    if (force) await retryFailedCutouts()
 
     const attempted = new Set<string>()
-    let failures = 0
+    /** The things that have failed since the last success. */
+    let streak: string[] = []
     while (await allowed()) {
       const next = (await listPendingCutouts()).find((item) => !attempted.has(item.id))
       if (!next) break
@@ -73,15 +77,21 @@ export function startQueue(
         if (!photos) throw new Error('no-photo')
         const cutout = await remover.remove(photos.photo)
         await setCutout(next.id, cutout, await makeThumb(cutout))
-        failures = 0
+        // Others work, so the earlier failures were about those photos.
+        await countCutoutAttempts(streak)
+        streak = []
       } catch {
-        await markCutoutFailed(next.id).catch(() => {})
-        if (++failures >= MAX_FAILURES_IN_A_ROW) {
+        await setCutoutStatus(next.id, 'failed').catch(() => {})
+        streak.push(next.id)
+        const offline = typeof navigator !== 'undefined' && navigator.onLine === false
+        if (offline || streak.length >= MAX_FAILURES_IN_A_ROW) {
+          // Everything is failing, or there is no network: not the photos. Their attempts are not counted.
           gaveUpAt = Date.now()
-          break
+          return
         }
       }
     }
+    await countCutoutAttempts(streak)
   }
 
   function kick(force = false) {

@@ -10,9 +10,11 @@ import { ItemForm } from '../components/ItemForm'
 import { TypePicker } from '../components/TypePicker'
 import { usePlaces } from '../hooks'
 import { formFromItem, toNewItem, type ItemFormValue } from '../itemForm'
+import { resolveDrafts } from '../resolveDrafts'
 import { useToast } from '../toast'
 import { useImageUrl } from '../useImageUrl'
 import { useTypeNames } from '../useTypeNames'
+import { useScrollTop } from '../wardrobeState'
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -33,6 +35,7 @@ export function Item() {
   const item = useLiveQuery(async () => (await getItem(id)) ?? null, [id])
   const photos = useLiveQuery(() => getPhotos(id), [id])
   const [form, setForm] = useState<ItemFormValue | null>(null)
+  useScrollTop()
 
   const hasCutout = Boolean(photos?.cutout)
   const showCutout = hasCutout && !item?.showOriginal
@@ -58,7 +61,7 @@ export function Item() {
 
   async function saveEdit(thing: Thing, value: ItemFormValue) {
     try {
-      await updateItem(thing.id, toNewItem(value))
+      await updateItem(thing.id, toNewItem(await resolveDrafts(value)))
       setForm(null)
     } catch (err) {
       toast.show(err instanceof StorageFullError ? uk.errors.storageFull : uk.errors.generic)
@@ -96,7 +99,11 @@ export function Item() {
 
       {form ? (
         <>
-          <TypePicker value={form.typeId} onChange={(typeId) => setForm({ ...form, typeId })} />
+          <TypePicker
+            value={form.typeId}
+            onChange={(typeId) => setForm((f) => f && { ...f, typeId, typeDraft: undefined })}
+            onDraft={(typeDraft) => setForm((f) => f && { ...f, typeDraft })}
+          />
           <ItemForm value={form} onChange={setForm} />
           <button type="button" className="btn pri" onClick={() => void saveEdit(item, form)}>
             {uk.item.saveEdit}

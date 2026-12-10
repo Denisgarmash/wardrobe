@@ -147,3 +147,28 @@ test('save and one more resets the form', async () => {
   expect(await screen.findByLabelText(uk.add.gallery)).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: uk.add.save })).not.toBeInTheDocument()
 })
+
+test('a place typed but not confirmed is still saved with the thing', async () => {
+  await pickPhoto()
+  await userEvent.click(screen.getByRole('button', { name: 'Джинси' }))
+  await userEvent.click(screen.getByText(uk.add.more))
+  await userEvent.click(screen.getByRole('button', { name: uk.add.newPlace }))
+  await userEvent.type(screen.getByPlaceholderText(uk.add.newPlacePlaceholder), 'Балкон')
+  await save()
+  const item = await saved()
+  const [place] = await listPlaces()
+  expect(place.name).toBe('Балкон')
+  expect(item.placeId).toBe(place.id)
+})
+
+test('an own type typed but not confirmed is used on save', async () => {
+  await pickPhoto()
+  await userEvent.click(screen.getByRole('button', { name: uk.add.ownType }))
+  await userEvent.type(screen.getByPlaceholderText(uk.add.ownTypePlaceholder), 'Припинда')
+  expect(screen.getByRole('button', { name: uk.add.save })).toBeEnabled()
+  await save()
+  const item = await saved()
+  const [type] = await listCustomTypes()
+  expect(type.name).toBe('Припинда')
+  expect(item.typeId).toBe(type.id)
+})

@@ -4,12 +4,26 @@ import { getSettings, patchSettings } from '../db/settings'
 import { uk } from '../i18n/uk'
 import { img, resetDb } from '../test/db'
 import { saveBackup } from './backupActions'
+import type { ToastAction } from './toast'
 
 const toast = { show: vi.fn() }
 const anchorClick = () => vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
 
 function define(name: string, value: unknown) {
   Object.defineProperty(navigator, name, { value, configurable: true })
+}
+
+function installedIphone(share: (data: ShareData) => Promise<void>, canShare = true) {
+  define('standalone', true)
+  define('canShare', () => canShare)
+  define('share', share)
+}
+
+/** The "save the file" button the app offers once the file is ready. */
+function offeredAction(): ToastAction {
+  const call = toast.show.mock.calls.find(([message]) => message === uk.backupShare.ready)
+  expect(call).toBeDefined()
+  return call![1] as ToastAction
 }
 
 beforeEach(async () => {
@@ -33,37 +47,48 @@ test('in a browser the file is downloaded and the backup is recorded', async () 
   expect(settings.unsavedSince).toBeUndefined()
 })
 
-test('in an installed iPhone app the file goes through the share sheet', async () => {
+test('in an installed iPhone app the file is shared only on a fresh tap', async () => {
   const click = anchorClick()
   const share = vi.fn().mockResolvedValue(undefined)
-  define('standalone', true)
-  define('canShare', () => true)
-  define('share', share)
+  installedIphone(share)
   await saveBackup(toast)
-  expect(click).not.toHaveBeenCalled()
+  // Building the file takes a while, so sharing waits for a new tap; nothing is recorded yet.
+  expect(share).not.toHaveBeenCalled()
+  expect((await getSettings()).lastExportAt).toBeUndefined()
+
+  offeredAction().run()
+  expect(share).toHaveBeenCalledOnce()
   const shared = share.mock.calls[0][0].files[0] as File
   expect(shared.name).toMatch(/^garderob-\d{4}-\d{2}-\d{2}\.zip$/)
-  expect(toast.show).toHaveBeenCalledWith(uk.backup.exported)
+  await vi.waitFor(() => expect(toast.show).toHaveBeenCalledWith(uk.backup.exported))
   expect((await getSettings()).lastExportAt).toBeTypeOf('number')
+  expect(click).not.toHaveBeenCalled()
 })
 
 test('a cancelled share is not counted as a backup', async () => {
-  anchorClick()
-  define('standalone', true)
-  define('canShare', () => true)
-  define('share', vi.fn().mockRejectedValue(new DOMException('cancelled', 'AbortError')))
+  installedIphone(vi.fn().mockRejectedValue(new DOMException('cancelled', 'AbortError')))
   await saveBackup(toast)
+  offeredAction().run()
+  await new Promise((r) => setTimeout(r, 20))
   expect(toast.show).not.toHaveBeenCalledWith(uk.backup.exported)
-  const settings = await getSettings()
-  expect(settings.lastExportAt).toBeUndefined()
-  expect(settings.unsavedSince).toBeTypeOf('number')
+  expect((await getSettings()).lastExportAt).toBeUndefined()
+  expect((await getSettings()).unsavedSince).toBeTypeOf('number')
+})
+
+test('a share that fails says so and is not counted as a backup', async () => {
+  const click = anchorClick()
+  installedIphone(vi.fn().mockRejectedValue(new DOMException('no gesture', 'NotAllowedError')))
+  await saveBackup(toast)
+  offeredAction().run()
+  await vi.waitFor(() => expect(toast.show).toHaveBeenCalledWith(uk.backupShare.failed))
+  expect(toast.show).not.toHaveBeenCalledWith(uk.backup.exported)
+  expect((await getSettings()).lastExportAt).toBeUndefined()
+  expect(click).not.toHaveBeenCalled()
 })
 
 test('when sharing is not possible the file is downloaded instead', async () => {
   const click = anchorClick()
-  define('standalone', true)
-  define('canShare', () => false)
-  define('share', vi.fn())
+  installedIphone(vi.fn(), false)
   await saveBackup(toast)
   expect(click).toHaveBeenCalledOnce()
   expect((await getSettings()).lastExportAt).toBeTypeOf('number')

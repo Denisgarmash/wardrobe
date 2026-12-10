@@ -10,6 +10,10 @@ export interface ItemFormValue {
   seasons: Season[]
   placeId?: string
   comment: string
+  /** A new place typed into the form but not confirmed yet. Saved with the thing, so it is never lost. */
+  placeDraft?: string
+  /** The same for a new own type. */
+  typeDraft?: string
 }
 
 export const EMPTY_FORM: ItemFormValue = { size: '', seasons: [], comment: '' }

@@ -7,18 +7,19 @@ interface Shown {
   id: number
   message: string
   action?: ToastAction
+  sticky?: boolean
 }
 
 /** Shows one short message at the bottom of the screen, with an optional action such as "undo". */
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [shown, setShown] = useState<Shown | null>(null)
 
-  const show = useCallback((message: string, action?: ToastAction) => {
-    setShown({ id: Date.now(), message, action })
+  const show = useCallback((message: string, action?: ToastAction, options?: { sticky?: boolean }) => {
+    setShown({ id: Date.now(), message, action, sticky: options?.sticky })
   }, [])
 
   useEffect(() => {
-    if (!shown) return
+    if (!shown || shown.sticky) return
     const timer = setTimeout(() => setShown(null), VISIBLE_MS)
     return () => clearTimeout(timer)
   }, [shown])
