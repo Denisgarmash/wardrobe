@@ -128,3 +128,22 @@ export function countPendingCutouts(): Promise<number> {
 export async function clearPendingCutouts(): Promise<void> {
   await db.items.where('cutoutStatus').equals('pending').modify({ cutoutStatus: 'none' })
 }
+
+export const MAX_CUTOUT_ATTEMPTS = 3
+
+/** Records a failed cut-out. The thing keeps its original photo. */
+export async function markCutoutFailed(itemId: string): Promise<void> {
+  await db.items.where('id').equals(itemId).modify((item) => {
+    item.cutoutStatus = 'failed'
+    item.cutoutAttempts = (item.cutoutAttempts ?? 0) + 1
+  })
+}
+
+/** Puts failed cut-outs back in line for one more try, except those that have failed too often. */
+export async function retryFailedCutouts(): Promise<void> {
+  await db.items
+    .where('cutoutStatus')
+    .equals('failed')
+    .filter((item) => (item.cutoutAttempts ?? 0) < MAX_CUTOUT_ATTEMPTS)
+    .modify({ cutoutStatus: 'pending' })
+}

@@ -1,5 +1,10 @@
-import { db } from '../db/db'
-import { getPhotos, listPendingCutouts, setCutout, setCutoutStatus } from '../db/items'
+import {
+  getPhotos,
+  listPendingCutouts,
+  markCutoutFailed,
+  retryFailedCutouts,
+  setCutout,
+} from '../db/items'
 import { getSettings } from '../db/settings'
 import type { StoredImage } from '../domain/types'
 
@@ -9,22 +14,28 @@ export interface Remover {
 }
 
 export interface CutoutQueue {
-  /** Says there may be new work. Safe to call at any time and as often as you like. */
-  kick(): void
+  /**
+   * Says there may be new work. Safe to call at any time and as often as you like.
+   *
+   * After the queue has given up for this session, a plain kick only resumes when a new thing has been
+   * added since. Pass `force` when something changed that makes another try worthwhile, such as the
+   * user allowing the download.
+   */
+  kick(force?: boolean): void
   stop(): void
   /** Resolves when the queue has nothing left to do. */
   whenIdle(): Promise<void>
 }
 
-/** After this many failures in a row the cause is likely not the photos (no network, no model), so the run stops. */
+/** After this many failures in a row the cause is likely not the photos (no network, no model), so the queue gives up. */
 const MAX_FAILURES_IN_A_ROW = 3
 
 /**
  * Makes cut-outs for the things that are waiting for one, one at a time, oldest first.
  *
  * The waiting list lives in the database (`cutoutStatus: 'pending'`), so work left over when the app
- * was closed is picked up on the next start. Things that failed last time get one more try per start.
- * A failure is never shown to the user: the thing simply keeps its original photo.
+ * was closed is picked up on the next start. Things that failed get another try on a later start, up
+ * to a few times. A failure is never shown to the user: the thing simply keeps its original photo.
  */
 export function startQueue(
   remover: Remover,
@@ -32,7 +43,10 @@ export function startQueue(
 ): CutoutQueue {
   let stopped = false
   let again = false
+  let forceAgain = false
   let running: Promise<void> | null = null
+  /** When the queue gave up, or undefined while it is willing to work. */
+  let gaveUpAt: number | undefined
 
   async function allowed(): Promise<boolean> {
     if (stopped) return false
@@ -40,10 +54,17 @@ export function startQueue(
     return settings.bgRemoval && settings.bgModelConsent
   }
 
-  async function run() {
+  async function run(force: boolean) {
+    if (gaveUpAt !== undefined && !force) {
+      const since = gaveUpAt
+      const hasNewThing = (await listPendingCutouts()).some((item) => item.createdAt >= since)
+      if (!hasNewThing) return
+    }
+    gaveUpAt = undefined
+
     const attempted = new Set<string>()
     let failures = 0
-    while (failures < MAX_FAILURES_IN_A_ROW && (await allowed())) {
+    while (await allowed()) {
       const next = (await listPendingCutouts()).find((item) => !attempted.has(item.id))
       if (!next) break
       attempted.add(next.id)
@@ -54,38 +75,41 @@ export function startQueue(
         await setCutout(next.id, cutout, await makeThumb(cutout))
         failures = 0
       } catch {
-        failures++
-        await setCutoutStatus(next.id, 'failed').catch(() => {})
+        await markCutoutFailed(next.id).catch(() => {})
+        if (++failures >= MAX_FAILURES_IN_A_ROW) {
+          gaveUpAt = Date.now()
+          break
+        }
       }
     }
   }
 
-  function kick() {
+  function kick(force = false) {
     if (stopped) return
     if (running) {
       again = true
+      forceAgain ||= force
       return
     }
-    running = run()
+    running = run(force)
       .catch(() => {})
       .then(() => {
         running = null
         if (again) {
+          const nextForce = forceAgain
           again = false
-          kick()
+          forceAgain = false
+          kick(nextForce)
         }
       })
   }
 
-  const retried = db.items
-    .where('cutoutStatus')
-    .equals('failed')
-    .modify({ cutoutStatus: 'pending' })
+  running = retryFailedCutouts()
     .catch(() => {})
-  running = retried.then(() => {
-    running = null
-    kick()
-  })
+    .then(() => {
+      running = null
+      kick()
+    })
 
   return {
     kick,

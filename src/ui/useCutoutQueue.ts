@@ -3,11 +3,11 @@ import { useEffect, useRef } from 'react'
 import { startQueue, type CutoutQueue } from '../bg/queue'
 import { createRemover, cutoutThumb } from '../bg/remover'
 import { countPendingCutouts } from '../db/items'
-import { getSettings } from '../db/settings'
+import { useSettings } from './hooks'
 
 /**
- * Runs the cut-out queue for as long as the app is open, and wakes it whenever a thing starts waiting
- * for a cut-out or the user allows the work.
+ * Runs the cut-out queue for as long as the app is open. A change in the number of waiting things
+ * nudges it; the user switching removal on or allowing the download makes it try afresh.
  */
 export function useCutoutQueue(): void {
   const queue = useRef<CutoutQueue | null>(null)
@@ -23,12 +23,15 @@ export function useCutoutQueue(): void {
     }
   }, [])
 
-  const wake = useLiveQuery(async () => {
-    const [settings, pending] = await Promise.all([getSettings(), countPendingCutouts()])
-    return `${settings.bgRemoval}-${settings.bgModelConsent}-${pending}`
-  })
+  const settings = useSettings()
+  const pending = useLiveQuery(countPendingCutouts)
+  const allowed = Boolean(settings?.bgRemoval && settings.bgModelConsent)
 
   useEffect(() => {
     queue.current?.kick()
-  }, [wake])
+  }, [pending])
+
+  useEffect(() => {
+    if (allowed) queue.current?.kick(true)
+  }, [allowed])
 }

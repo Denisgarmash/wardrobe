@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest'
-import { compressPhoto, PhotoDecodeError, targetSize } from './compress'
+import { compressPhoto, imageToStored, PhotoDecodeError, targetSize } from './compress'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -23,4 +23,26 @@ test('the photo is decoded with its EXIF rotation applied', async () => {
   const file = new Blob(['x'])
   await compressPhoto(file).catch(() => {})
   expect(decode).toHaveBeenCalledWith(file, { imageOrientation: 'from-image' })
+})
+
+/** A canvas for a browser that cannot write WebP: it answers a WebP request with PNG, as browsers do. */
+function stubCanvasWithoutWebp() {
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    drawImage: () => {},
+  } as unknown as CanvasRenderingContext2D)
+  vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((callback, type) => {
+    callback(new Blob(['x'], { type: type === 'image/jpeg' ? 'image/jpeg' : 'image/png' }))
+  })
+}
+
+test('without WebP a photo falls back to JPEG', async () => {
+  stubCanvasWithoutWebp()
+  const source = { width: 100, height: 100 } as ImageBitmap
+  expect((await imageToStored(source, 320, 'image/webp')).mime).toBe('image/jpeg')
+})
+
+test('without WebP a cut-out falls back to PNG, which keeps its transparency', async () => {
+  stubCanvasWithoutWebp()
+  const source = { width: 100, height: 100 } as ImageBitmap
+  expect((await imageToStored(source, 320, 'image/webp', { alpha: true })).mime).toBe('image/png')
 })

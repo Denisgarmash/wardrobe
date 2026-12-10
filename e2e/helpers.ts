@@ -2,6 +2,8 @@ import { expect, type Page } from '@playwright/test'
 import { fileURLToPath } from 'node:url'
 
 export const PHOTO = fileURLToPath(new URL('./fixtures/thing.png', import.meta.url))
+/** 4000×3000, the size of a phone camera photo. */
+export const BIG_PHOTO = fileURLToPath(new URL('./fixtures/big.jpg', import.meta.url))
 
 /** Opens the app for the first time and chooses the men's wardrobe. */
 export async function start(page: Page) {

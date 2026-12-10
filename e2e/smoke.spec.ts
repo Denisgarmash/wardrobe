@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { addThing, start } from './helpers'
+import { addThing, BIG_PHOTO, start } from './helpers'
 
 test('first launch: choose a kind, add a thing from a file, see it in the grid', async ({ page }) => {
   await start(page)
@@ -146,4 +146,43 @@ test('1,000 seeded things: the grid opens and scrolls', async ({ page }) => {
   expect(await page.locator('.tile img').count()).toBeLessThan(200)
   await page.locator('.cell').last().scrollIntoViewIfNeeded()
   await expect(page.locator('.cell').last().locator('img')).toBeVisible()
+})
+
+test('a 12-megapixel photo is stored at 1280 px on the long side', async ({ page }) => {
+  await start(page)
+  await page.getByRole('link', { name: 'Додати річ' }).click()
+  await page.locator('#add-gallery').setInputFiles(BIG_PHOTO)
+  await page.getByRole('button', { name: 'Джинси', exact: true }).click()
+  await page.getByRole('button', { name: 'Зберегти', exact: true }).click()
+  await page.getByRole('button', { name: 'Не зараз' }).click()
+  await expect(page.locator('.tile img')).toHaveCount(1)
+
+  const sizes = await page.evaluate(
+    () =>
+      new Promise<{ photo: number[]; thumb: number[] }>((resolve, reject) => {
+        const open = indexedDB.open('wardrobe')
+        open.onerror = () => reject(open.error)
+        open.onsuccess = () => {
+          const all = open.result.transaction('photos').objectStore('photos').getAll()
+          all.onsuccess = async () => {
+            const row = all.result[0]
+            const size = async (image: { bytes: ArrayBuffer; mime: string }) => {
+              const bitmap = await createImageBitmap(new Blob([image.bytes], { type: image.mime }))
+              return [bitmap.width, bitmap.height]
+            }
+            resolve({ photo: await size(row.photo), thumb: await size(row.thumb) })
+          }
+        }
+      }),
+  )
+  expect(sizes.photo).toEqual([1280, 960])
+  expect(sizes.thumb).toEqual([320, 240])
+})
+
+test('the service worker controls the page on the first visit', async ({ page }) => {
+  await start(page)
+  // What is downloaded in the first session (the background-removal model) must go through the cache.
+  await expect
+    .poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null), { timeout: 15_000 })
+    .toBe(true)
 })

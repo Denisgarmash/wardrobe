@@ -38,13 +38,22 @@ function encode(canvas: HTMLCanvasElement, mime: string): Promise<Blob> {
   })
 }
 
-/** Scales a picture down to maxSide and encodes it. Falls back to JPEG or PNG when the browser cannot write the asked format. */
-export async function imageToStored(source: Source, maxSide: number, mime: string): Promise<StoredImage> {
+/**
+ * Scales a picture down to maxSide and encodes it.
+ *
+ * A browser that cannot write WebP answers with PNG. For a photo JPEG is far smaller, so that is used
+ * instead. A cut-out (`alpha`) keeps the PNG, because JPEG would paint its transparent parts black.
+ */
+export async function imageToStored(
+  source: Source,
+  maxSide: number,
+  mime: string,
+  options: { alpha?: boolean } = {},
+): Promise<StoredImage> {
   const { w, h } = targetSize(source.width, source.height, maxSide)
   const canvas = draw(source, w, h)
   let blob = await encode(canvas, mime)
-  if (blob.type !== mime && mime === 'image/webp') {
-    // A browser that cannot write WebP answers with PNG; JPEG is far smaller for photos.
+  if (blob.type !== mime && mime === 'image/webp' && !options.alpha) {
     blob = await encode(canvas, 'image/jpeg')
   }
   return { bytes: await blob.arrayBuffer(), mime: blob.type }

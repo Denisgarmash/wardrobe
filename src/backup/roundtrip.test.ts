@@ -1,12 +1,14 @@
-import { beforeEach, expect, test } from 'vitest'
+import { strToU8, zipSync } from 'fflate'
+import { beforeEach, expect, test, vi } from 'vitest'
 import { addCustomType, listCustomTypes } from '../db/customTypes'
-import { db } from '../db/db'
+import { db, StorageFullError } from '../db/db'
 import { addItem, discardItem, getPhotos, listItems, setCutout } from '../db/items'
 import { addPlace, listPlaces } from '../db/places'
 import { getSettings, patchSettings } from '../db/settings'
 import type { Item } from '../domain/types'
 import { bytesOf, img, resetDb } from '../test/db'
-import { exportWardrobe } from './export'
+import { exportWardrobe, recordExport } from './export'
+import { BACKUP_FORMAT, BACKUP_VERSION } from './format'
 import { BackupImportError, importWardrobe, readBackupSummary } from './import'
 
 beforeEach(async () => {
@@ -104,11 +106,13 @@ test('import of a truncated zip fails with corrupt and changes nothing', async (
   expect(await db.importPhotos.count()).toBe(0)
 })
 
-test('export records the backup and clears the unsaved mark; a later change sets it again', async () => {
+test('recording an export clears the unsaved mark; a later change sets it again', async () => {
   await seed()
   expect((await getSettings()).unsavedSince).toBeTypeOf('number')
   const before = Date.now()
   await exportWardrobe()
+  expect((await getSettings()).unsavedSince).toBeTypeOf('number')
+  await recordExport()
   const afterExport = await getSettings()
   expect(afterExport.lastExportAt).toBeGreaterThanOrEqual(before)
   expect(afterExport.unsavedSince).toBeUndefined()
@@ -151,3 +155,71 @@ test('1,000 small things round-trip', async () => {
   expect(await db.photos.count()).toBe(1000)
   expect(bytesOf((await getPhotos('item-0777'))?.photo)).toEqual([27, 27, 27])
 }, 60_000)
+
+test('a full disk during import leaves the wardrobe as it was', async () => {
+  await seed()
+  const file = await exportWardrobe()
+  await addPlace('Балкон')
+  const before = await snapshot()
+  vi.spyOn(db.importPhotos, 'put').mockImplementation(() => {
+    throw new DOMException('full', 'QuotaExceededError')
+  })
+  await expect(importWardrobe(file)).rejects.toBeInstanceOf(StorageFullError)
+  vi.restoreAllMocks()
+  expect(await snapshot()).toEqual(before)
+  expect(await db.importPhotos.count()).toBe(0)
+})
+
+/** A hand-made backup: valid zip, valid shape, with whatever manifest and items the test wants. */
+function craftedBackup(version: number, itemIds: string[]): Blob {
+  const items = itemIds.map((id) => ({
+    id,
+    typeId: 'jeans',
+    seasons: [],
+    state: 'active',
+    cutoutStatus: 'none',
+    showOriginal: false,
+    createdAt: 1,
+    updatedAt: 1,
+  }))
+  const files: Record<string, Uint8Array> = {
+    'manifest.json': strToU8(JSON.stringify({ format: BACKUP_FORMAT, version, exportedAt: 1, itemCount: items.length })),
+    'data.json': strToU8(
+      JSON.stringify({
+        items,
+        places: [],
+        customTypes: [],
+        settings: { kind: 'men', theme: 'auto', bgRemoval: false },
+        photoMimes: Object.fromEntries(itemIds.map((id) => [id, { photo: 'image/webp', thumb: 'image/webp' }])),
+      }),
+    ),
+  }
+  for (const id of new Set(itemIds)) {
+    files[`photos/${id}/photo`] = new Uint8Array([1])
+    files[`photos/${id}/thumb`] = new Uint8Array([2])
+  }
+  return new Blob([zipSync(files, { level: 0 })])
+}
+
+test('a hand-made backup of the current version imports', async () => {
+  await importWardrobe(craftedBackup(BACKUP_VERSION, ['a', 'b']))
+  expect(await db.items.count()).toBe(2)
+})
+
+test('a backup from a newer version is refused and changes nothing', async () => {
+  await seed()
+  const before = await snapshot()
+  const file = craftedBackup(BACKUP_VERSION + 1, ['a'])
+  expect(await readBackupSummary(file)).toEqual({ error: 'newer-version' })
+  await expectError(importWardrobe(file), 'newer-version')
+  expect(await snapshot()).toEqual(before)
+})
+
+test('a backup with the same thing twice is refused and changes nothing', async () => {
+  await seed()
+  const before = await snapshot()
+  await expectError(importWardrobe(craftedBackup(BACKUP_VERSION, ['a', 'a'])), 'corrupt')
+  expect(await snapshot()).toEqual(before)
+  expect(await db.photos.count()).toBe(3)
+  expect(await db.importPhotos.count()).toBe(0)
+})

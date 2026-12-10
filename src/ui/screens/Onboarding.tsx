@@ -1,11 +1,11 @@
+import { ensurePersistent } from '../../db/persist'
 import { patchSettings } from '../../db/settings'
 import type { WardrobeKind } from '../../domain/types'
 import { uk } from '../../i18n/uk'
 
 async function choose(kind: WardrobeKind) {
   await patchSettings({ kind })
-  // Ask the browser not to evict the wardrobe when the device runs low on space.
-  await navigator.storage?.persist?.().catch(() => false)
+  await ensurePersistent()
 }
 
 export function Onboarding() {

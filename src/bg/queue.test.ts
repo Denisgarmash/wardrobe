@@ -123,3 +123,43 @@ test('a stopped queue does no more work', async () => {
   await queue.whenIdle()
   expect(calls.length).toBeLessThanOrEqual(1)
 })
+
+test('after giving up, kicks do nothing until a new thing is added', async () => {
+  for (let n = 1; n <= 5; n++) await addAt(n * 1000, n)
+  const { remover, calls } = fakeRemover([1, 2, 3, 4, 5, 6])
+  const queue = startQueue(remover, thumb)
+  await queue.whenIdle()
+  expect(calls).toEqual([1, 2, 3])
+  queue.kick()
+  queue.kick()
+  await queue.whenIdle()
+  expect(calls).toEqual([1, 2, 3])
+
+  await addItem({ typeId: 'jeans' }, img(6), img(6))
+  queue.kick()
+  await queue.whenIdle()
+  expect(calls.length).toBeGreaterThan(3)
+})
+
+test('a forced kick tries again after giving up', async () => {
+  for (let n = 1; n <= 5; n++) await addAt(n * 1000, n)
+  const { remover, calls } = fakeRemover([1, 2, 3, 4, 5])
+  const queue = startQueue(remover, thumb)
+  await queue.whenIdle()
+  expect(calls).toEqual([1, 2, 3])
+  queue.kick(true)
+  await queue.whenIdle()
+  expect(calls).toEqual([1, 2, 3, 4, 5])
+})
+
+test('a thing that failed three times is left alone on later starts', async () => {
+  const item = await addAt(1000, 1)
+  const calls: number[] = []
+  for (let start = 0; start < 5; start++) {
+    const fake = fakeRemover([1])
+    await startQueue(fake.remover, thumb).whenIdle()
+    calls.push(...fake.calls)
+  }
+  expect(calls).toEqual([1, 1, 1])
+  expect((await getItem(item.id))?.cutoutStatus).toBe('failed')
+})

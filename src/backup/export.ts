@@ -17,7 +17,10 @@ import {
 /** Finished zip bytes are folded into a Blob at this size, so the browser can move them out of memory. */
 const FLUSH_BYTES = 8 * 1024 * 1024
 
-/** Writes the whole wardrobe, thrown-away things included, into one zip. Reads one thing's photos at a time. */
+/**
+ * Writes the whole wardrobe, thrown-away things included, into one zip. Reads one thing's photos at a time.
+ * Call `recordExport` once the file has actually reached the user.
+ */
 export async function exportWardrobe(onProgress?: (done: number, total: number) => void): Promise<Blob> {
   const [allItems, places, customTypes, settings] = await Promise.all([
     db.items.toArray(),
@@ -88,8 +91,12 @@ export async function exportWardrobe(onProgress?: (done: number, total: number) 
   if (failure) throw failure
   flush()
 
-  await patchSettings({ lastExportAt: now, unsavedSince: undefined, reminderDismissedAt: undefined })
   return blob
+}
+
+/** Notes that a backup was handed to the user, which quiets the reminder until the next change. */
+export function recordExport(): Promise<void> {
+  return patchSettings({ lastExportAt: Date.now(), unsavedSince: undefined, reminderDismissedAt: undefined })
 }
 
 export function backupFileName(now: Date): string {

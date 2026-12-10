@@ -29,6 +29,9 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // Take control of the page on the very first visit, so the model downloaded in that session is
+        // cached. Without skipWaiting this does not affect updates: a new version still waits for a restart.
+        clientsClaim: true,
         // The app shell is cached up front. The background-removal engine (tens of megabytes) is not:
         // it is cached the first time it is used, after the user agreed to the download.
         globPatterns: ['**/*.{html,css,js,svg,png,webmanifest}'],

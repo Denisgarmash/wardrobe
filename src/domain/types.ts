@@ -47,6 +47,8 @@ export interface Item {
   state: 'active' | 'discarded'
   discardedAt?: number
   cutoutStatus: CutoutStatus
+  /** How many times making the cut-out has failed. */
+  cutoutAttempts?: number
   showOriginal: boolean
   createdAt: number
   updatedAt: number
