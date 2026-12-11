@@ -41,6 +41,9 @@ beforeEach(async () => {
   await patchSettings({ kind: 'men' })
 })
 
+/** A key of the shape the server makes: 32 random bytes in base64url. */
+const WHOLE_KEY = 'q7Zr0dX2mJ-4kLw9_AbCdEfGhIjKlMnOpQrStUvWxYz'
+
 const withKey = () => patchSettings({ serverKey: 'k' })
 const thing = () => addItem({ typeId: 'jeans' }, img(1), img(2))
 
@@ -214,12 +217,27 @@ test('a key that is typed or pasted is saved and checked without leaving the fie
   renderApp('/settings')
   const field = await screen.findByLabelText(s.key)
   await userEvent.click(field)
-  await userEvent.paste('pasted-key')
+  await userEvent.paste(`  ${WHOLE_KEY} `)
   expect(field).toHaveFocus()
-  await waitFor(async () => expect((await getSettings()).serverKey).toBe('pasted-key'), { timeout: 3000 })
+  await waitFor(async () => expect((await getSettings()).serverKey).toBe(WHOLE_KEY), { timeout: 3000 })
   expect(await screen.findByText(s.status.on)).toBeInTheDocument()
   expect(field).toHaveFocus()
-  expect(field).toHaveValue('pasted-key')
+})
+
+test('a key that is only partly typed is not saved or sent; leaving the field or Enter saves what is there', async () => {
+  expect(WHOLE_KEY).toHaveLength(43)
+  renderApp('/settings')
+  const field = await screen.findByLabelText(s.key)
+  await userEvent.type(field, WHOLE_KEY.slice(0, 20))
+  // Long enough for a save-as-you-type to have fired, had there been one.
+  await new Promise((done) => setTimeout(done, 900))
+  expect((await getSettings()).serverKey).toBeUndefined()
+  expect(check).not.toHaveBeenCalled()
+  await userEvent.keyboard('{Enter}')
+  await waitFor(async () => expect((await getSettings()).serverKey).toBe(WHOLE_KEY.slice(0, 20)))
+  await userEvent.type(field, 'x')
+  await userEvent.tab()
+  await waitFor(async () => expect((await getSettings()).serverKey).toBe(`${WHOLE_KEY.slice(0, 20)}x`))
 })
 
 test('a key typed just before leaving settings is not lost', async () => {
@@ -229,7 +247,7 @@ test('a key typed just before leaving settings is not lost', async () => {
   await waitFor(async () => expect((await getSettings()).serverKey).toBe('typed-key'))
 })
 
-test('an address is saved on Enter and on leaving settings, never half-typed', async () => {
+test('an address is saved on Enter; one still being typed when settings are left is dropped', async () => {
   await withKey()
   const view = renderApp('/settings')
   const url = await screen.findByLabelText(s.url)
@@ -244,10 +262,12 @@ test('an address is saved on Enter and on leaving settings, never half-typed', a
   expect(check).not.toHaveBeenCalled()
   await userEvent.keyboard('{Enter}')
   await waitFor(async () => expect((await getSettings()).serverUrl).toBe('https://other.example:9'))
+  // Left in the middle of typing: the key would travel to wherever these letters happen to point.
   await userEvent.clear(url)
-  await userEvent.type(url, 'https://third.example:9')
+  await userEvent.type(url, 'https://other.exam')
   view.unmount()
-  await waitFor(async () => expect((await getSettings()).serverUrl).toBe('https://third.example:9'))
+  await new Promise((done) => setTimeout(done, 100))
+  expect((await getSettings()).serverUrl).toBe('https://other.example:9')
 })
 
 test('an address that is not https gets a hint; one typed without a scheme gets https', async () => {
@@ -328,6 +348,14 @@ test('a thing without a cut-out gets one from the server at a tap', async () => 
   expect(await screen.findByRole('button', { name: uk.item.showOriginal })).toBeInTheDocument()
   expect(bytesOf((await getPhotos(item.id))?.cutout)).toEqual([9, 9, 9])
   expect(screen.queryByRole('button', { name: uk.item.makeCutout })).not.toBeInTheDocument()
+})
+
+test('the cut-out button is there as soon as the thing opens, before the server has answered', async () => {
+  await withKey()
+  const item = await thing()
+  check.mockImplementation(() => new Promise(() => {}))
+  renderApp(`/item/${item.id}`)
+  expect(await screen.findByRole('button', { name: uk.item.makeCutout })).toBeInTheDocument()
 })
 
 test('while the cut-out is on its way the thing says so', async () => {

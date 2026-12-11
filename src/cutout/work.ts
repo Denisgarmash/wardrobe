@@ -1,5 +1,5 @@
 import { StorageFullError } from '../db/db'
-import { getPhotos, listWithoutCutout, setCutout, setCutoutStatus } from '../db/items'
+import { awaitsCutout, getItem, getPhotos, listWithoutCutout, setCutout, setCutoutStatus } from '../db/items'
 import { getSettings } from '../db/settings'
 import type { StoredImage } from '../domain/types'
 import { imageToStored, PHOTO_SIDE, THUMB_SIDE } from '../media/compress'
@@ -53,7 +53,9 @@ const stops = new Map<string, AbortController>()
 let tail: Promise<unknown> = Promise.resolve()
 let bulkRun: Promise<void> | null = null
 let stopAsked = false
-/** The thing "cut out all" is busy with right now. */
+/** Says "stop" to the run that is on. */
+let bulkStop: AbortController | null = null
+/** The thing "cut out all" itself put in line and is busy with right now. */
 let bulkInHand: string | undefined
 
 /** `gone`: the thing was deleted meanwhile, so there was nothing to cut out. */
@@ -82,21 +84,38 @@ function setBusy(id: string, busy: boolean) {
   update({ busy: next })
 }
 
-async function make(id: string, signal: AbortSignal): Promise<Outcome> {
+function stopIfAsked(signal: AbortSignal) {
   if (signal.aborted) throw new CutoutError('stopped')
+}
+
+/** The promise's result, or "stopped" the moment the signal says so, without waiting for the promise. */
+function orStopped<T>(signal: AbortSignal, promise: Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const stop = () => reject(new CutoutError('stopped'))
+    if (signal.aborted) stop()
+    else signal.addEventListener('abort', stop, { once: true })
+    promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop))
+  })
+}
+
+async function make(id: string, signal: AbortSignal): Promise<Outcome> {
+  stopIfAsked(signal)
   if (!(await getPhotos(id))) return 'gone'
   const { serverKey, serverUrl } = await getSettings()
   if (!serverKey) throw new CutoutError('key')
   // A quick question first. A PC that is off or asleep then costs four seconds, not the two minutes a
   // photo is given, and a wrong key is found out before the photo is uploaded.
-  const server = await refreshServerStatus()
+  const server = await orStopped(signal, refreshServerStatus())
   if (server === 'off') throw new CutoutError('offline')
   if (server === 'key' || server === 'unset') throw new CutoutError('key')
   // Read only now: the thing may have been deleted, or its photo retaken, while it waited.
   const photos = await getPhotos(id)
-  if (!photos) return 'gone'
+  // It may also have got its cut-out meanwhile, from its own screen: then there is nothing left to do.
+  if (!photos || photos.cutout) return 'gone'
   try {
     const png = await cutOut(serverUrl, serverKey, photos.photo, signal)
+    // A stop that comes once the answer is here still counts: nothing is stored after it.
+    stopIfAsked(signal)
     let stored: { cutout: StoredImage; thumb: StoredImage }
     try {
       stored = await media.finish(png)
@@ -104,6 +123,7 @@ async function make(id: string, signal: AbortSignal): Promise<Outcome> {
       // The phone cannot turn this answer into a picture. Asking again would give the same answer.
       throw new CutoutError('photo')
     }
+    stopIfAsked(signal)
     try {
       if (!(await setCutout(id, stored.cutout, stored.thumb))) return 'gone'
     } catch (e) {
@@ -123,14 +143,17 @@ function inLine(id: string): Promise<Outcome> {
   const stop = new AbortController()
   stops.set(id, stop)
   setBusy(id, true)
-  const run = tail
+  const before = tail
+  // Called off while still waiting for its turn, it leaves the line at once.
+  const run = orStopped(stop.signal, before)
     .then(() => make(id, stop.signal))
     .finally(() => {
       inFlight.delete(id)
       stops.delete(id)
       setBusy(id, false)
     })
-  tail = run.catch(() => {})
+  // The next one waits for this one and, should this one leave early, for those before it too.
+  tail = Promise.all([before, run.catch(() => {})])
   inFlight.set(id, run)
   return run
 }
@@ -149,11 +172,19 @@ async function bulk(): Promise<void> {
   let progress: BulkState = { running: true, total: ids.length, done: 0, failed: 0 }
   let serverFailures = 0
   update({ bulk: progress })
+  const stop = bulkStop?.signal ?? new AbortController().signal
   for (const id of ids) {
     if (stopAsked) break
     try {
-      bulkInHand = id
-      const outcome = await inLine(id)
+      // The list was made at the start. A thing cut out, thrown away or deleted since is not sent.
+      const item = await getItem(id)
+      const waits = item !== undefined && item.state === 'active' && awaitsCutout(item)
+      // A thing already in line was asked for on its own screen. A stop of this run leaves that request
+      // alone and does not wait for it; the run's own request is called off and waited for, so that what
+      // it had already stored is counted.
+      const own = waits && !inFlight.has(id)
+      if (own) bulkInHand = id
+      const outcome = !waits ? 'gone' : own ? await inLine(id) : await orStopped(stop, inLine(id))
       serverFailures = 0
       // A thing deleted during the run was never cut out: it leaves the count altogether.
       progress = outcome === 'gone' ? { ...progress, total: progress.total - 1 } : { ...progress, done: progress.done + 1 }
@@ -185,6 +216,7 @@ async function bulk(): Promise<void> {
 export function startBulk(): void {
   if (bulkRun) return
   stopAsked = false
+  bulkStop = new AbortController()
   update({ bulk: { running: true, total: 0, done: 0, failed: 0 } })
   bulkRun = bulk()
     .catch(() => update({ bulk: { ...(state.bulk ?? { total: 0, done: 0, failed: 0 }), running: false, stopping: undefined, error: 'server' } }))
@@ -199,6 +231,7 @@ export function stopBulk(): void {
   stopAsked = true
   if (state.bulk?.running) update({ bulk: { ...state.bulk, stopping: true } })
   if (bulkInHand) stops.get(bulkInHand)?.abort()
+  bulkStop?.abort()
 }
 
 /** Forgets the result of the last run. */
@@ -219,6 +252,7 @@ export function resetWork(): void {
   inFlight.clear()
   stops.clear()
   bulkInHand = undefined
+  bulkStop = null
   tail = Promise.resolve()
   bulkRun = null
   stopAsked = false

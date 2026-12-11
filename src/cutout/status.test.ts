@@ -138,3 +138,20 @@ test('a question about a changed key or address is not answered with the old one
   await Promise.all([first, second])
   expect(getServerStatus()).toBe('on')
 })
+
+test('whoever waited for a question that a newer one overtook gets the newer answer', async () => {
+  await patchSettings({ serverKey: 'old' })
+  const answers: Array<(state: 'on' | 'off') => void> = []
+  check.mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
+  const first = refreshServerStatus()
+  await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(1))
+  const second = refreshServerStatus({ fresh: true })
+  await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(2))
+  // The old question is answered first, while the new one is still on its way.
+  answers[0]('off')
+  await new Promise((done) => setTimeout(done, 20))
+  answers[1]('on')
+  expect(await first).toBe('on')
+  expect(await second).toBe('on')
+  expect(getServerStatus()).toBe('on')
+})

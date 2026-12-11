@@ -15,7 +15,7 @@ import { BackLink } from '../components/BackLink'
 import { ItemForm } from '../components/ItemForm'
 import { ServerStatus } from '../components/ServerStatus'
 import { TypePicker } from '../components/TypePicker'
-import { usePlaces } from '../hooks'
+import { usePlaces, useSettings } from '../hooks'
 import { formFromItem, toNewItem, type ItemFormValue } from '../itemForm'
 import { resolveDrafts } from '../resolveDrafts'
 import { useToast } from '../toast'
@@ -37,6 +37,7 @@ export function Item() {
   const { id = '' } = useParams()
   const toast = useToast()
   const serverStatus = useServerStatus()
+  const settings = useSettings()
   const { busy } = useCutoutWork()
   const { typeName } = useTypeNames()
   const places = usePlaces()
@@ -84,7 +85,8 @@ export function Item() {
   }
 
   // Without a key there is no server to ask, so nothing about cut-outs is offered.
-  const serverSet = serverStatus !== 'unset' && serverStatus !== 'unknown'
+  // Told by the key itself, not by the server's answer: the button is there before the answer comes.
+  const serverSet = Boolean(settings?.serverKey)
   const cuttingOut = busy.has(item.id)
   const canMakeCutout = serverSet && !hasCutout && !cuttingOut
 

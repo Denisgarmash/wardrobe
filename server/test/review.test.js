@@ -39,12 +39,9 @@ async function serve(options = {}) {
 let real
 /** Small limits, so the edges are cheap to reach. */
 let small
-/** Small limits, but the usual patience with the model. */
-let patient
 
 before(async () => {
   real = await serve()
-  patient = await serve({ maxBytes: 1024, maxWaiting: 2 })
   small = await serve({ maxBytes: 1024, maxDrain: 64 * 1024, maxWaiting: 2, maxPixels: 1_000_000, removeTimeoutMs: 80 })
 })
 
@@ -62,11 +59,6 @@ function post(base, body, headers = {}, init = {}) {
     body,
     headers: { authorization: `Bearer ${KEY}`, 'content-type': 'image/jpeg', origin: ORIGIN, ...headers },
   })
-}
-
-const until = async (check) => {
-  for (let i = 0; i < 200 && !check(); i++) await new Promise((done) => setTimeout(done, 5))
-  assert.ok(check(), 'waited too long')
 }
 
 test('a wrong key with a real-sized photo is told so every time, not cut off', async () => {

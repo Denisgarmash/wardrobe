@@ -33,6 +33,18 @@ beforeEach(async () => {
 
 const thing = () => addItem({ typeId: 'jeans' }, img(1), img(2))
 
+/** Things made a moment apart, so which one is first in line is certain. */
+async function thingsInOrder(count: number) {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  const made = []
+  for (let i = 1; i <= count; i++) {
+    vi.setSystemTime(i * 1000)
+    made.push(await thing())
+  }
+  vi.useRealTimers()
+  return made
+}
+
 async function codeOf(run: Promise<unknown>): Promise<string> {
   const error = await run.then(
     () => undefined,
@@ -305,4 +317,101 @@ test('a second "cut out all" while one runs changes nothing', async () => {
   startBulk()
   await whenWorkIdle()
   expect(send).toHaveBeenCalledTimes(1)
+})
+
+test('a stop that comes when the answer is here but not stored yet leaves the thing waiting', async () => {
+  const [first] = await thingsInOrder(2)
+  send.mockResolvedValue(img(9, 'image/png'))
+  let finish: () => void = () => {}
+  const finishing = vi.fn()
+  vi.spyOn(media, 'finish').mockImplementation(async (png: StoredImage) => {
+    finishing()
+    await new Promise<void>((resolve) => (finish = resolve))
+    return { cutout: { bytes: png.bytes, mime: 'image/webp' }, thumb: img(77) }
+  })
+  startBulk()
+  await vi.waitFor(() => expect(finishing).toHaveBeenCalledTimes(1))
+  stopBulk()
+  finish()
+  await whenWorkIdle()
+  expect((await getPhotos(first.id))?.cutout).toBeUndefined()
+  expect((await getItem(first.id))?.cutoutStatus).toBe('pending')
+  expect(send).toHaveBeenCalledTimes(1)
+  expect(getWork().bulk).toEqual({ running: false, total: 2, done: 0, failed: 0, stopped: true })
+})
+
+test('a stop does not wait for a server that is slow to say whether it is there', async () => {
+  await thing()
+  check.mockImplementation(() => new Promise(() => {}))
+  startBulk()
+  await vi.waitFor(() => expect(check).toHaveBeenCalled())
+  stopBulk()
+  await whenWorkIdle()
+  expect(send).not.toHaveBeenCalled()
+  expect(getWork().bulk).toEqual({ running: false, total: 1, done: 0, failed: 0, stopped: true })
+})
+
+test('stopping "cut out all" does not call off a cut-out that was asked for on the thing itself', async () => {
+  const [own] = await thingsInOrder(2)
+  let signal: AbortSignal | undefined
+  let answer: (image: StoredImage) => void = () => {}
+  send.mockImplementation(
+    (_url, _key, _photo, given) =>
+      new Promise((resolve, reject) => {
+        signal = given
+        answer = resolve
+        given?.addEventListener('abort', () => reject(new CutoutError('stopped')))
+      }),
+  )
+  const asked = cutOutItem(own.id)
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+  startBulk()
+  await vi.waitFor(() => expect(getWork().bulk?.total).toBe(2))
+  await new Promise((done) => setTimeout(done, 20))
+  stopBulk()
+  expect(signal?.aborted).toBe(false)
+  // The run ends without waiting for a request that is not its own.
+  await vi.waitFor(() => expect(getWork().bulk?.running).toBe(false))
+  expect(getWork().bulk?.stopped).toBe(true)
+  answer(img(9, 'image/png'))
+  await asked
+  expect(bytesOf((await getPhotos(own.id))?.cutout)).toEqual([9, 9, 9])
+  expect(send).toHaveBeenCalledTimes(1)
+})
+
+test('in "cut out all" a thing that got its cut-out or was thrown away during the run is not sent', async () => {
+  const [first, cutMeanwhile, thrownAway] = await thingsInOrder(3)
+  let answer: (image: StoredImage) => void = () => {}
+  send.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+  send.mockResolvedValue(img(9, 'image/png'))
+  startBulk()
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+  await setCutout(cutMeanwhile.id, img(5, 'image/webp'), img(6))
+  await discardItem(thrownAway.id)
+  answer(img(9, 'image/png'))
+  await whenWorkIdle()
+  expect(send).toHaveBeenCalledTimes(1)
+  expect(bytesOf((await getPhotos(first.id))?.cutout)).toEqual([9, 9, 9])
+  expect(bytesOf((await getPhotos(cutMeanwhile.id))?.cutout)).toEqual([5, 5, 5])
+  expect((await getPhotos(thrownAway.id))?.cutout).toBeUndefined()
+  expect(getWork().bulk).toEqual({ running: false, total: 1, done: 1, failed: 0 })
+})
+
+test('a stop reaches the run\'s own thing even while it waits behind a cut-out asked for elsewhere', async () => {
+  const [late, early] = await thingsInOrder(2).then(([a, b]) => [b, a])
+  let answer: (image: StoredImage) => void = () => {}
+  send.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+  // Asked for on the screen of the newer thing; the run then starts with the older one, behind it.
+  const asked = cutOutItem(late.id)
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+  startBulk()
+  await vi.waitFor(() => expect(getWork().busy.has(early.id)).toBe(true))
+  stopBulk()
+  await vi.waitFor(() => expect(getWork().bulk?.running).toBe(false))
+  expect(getWork().busy.has(early.id)).toBe(false)
+  answer(img(9, 'image/png'))
+  await asked
+  await whenWorkIdle()
+  expect(send).toHaveBeenCalledTimes(1)
+  expect(bytesOf((await getPhotos(late.id))?.cutout)).toEqual([9, 9, 9])
 })

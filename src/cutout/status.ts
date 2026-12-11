@@ -47,7 +47,7 @@ function set(next: ServerStatus) {
 export function refreshServerStatus({ fresh = false }: { fresh?: boolean } = {}): Promise<ServerStatus> {
   if (asking && !fresh) return asking
   const mine = ++latest
-  const run = (async () => {
+  const run: Promise<ServerStatus> = (async (): Promise<ServerStatus> => {
     let next: ServerStatus
     try {
       const { serverKey, serverUrl } = await getSettings()
@@ -58,8 +58,10 @@ export function refreshServerStatus({ fresh = false }: { fresh?: boolean } = {})
     if (mine === latest) {
       set(next)
       answeredAt = Date.now()
+      return next
     }
-    return status
+    // A newer question overtook this one: its answer is the one that counts, also for whoever waited here.
+    return asking ?? status
   })().finally(() => {
     if (asking === run) asking = undefined
   })

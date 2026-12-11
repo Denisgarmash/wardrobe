@@ -12,8 +12,10 @@ import { ServerStatus } from './ServerStatus'
 
 const s = uk.server
 
-/** A key is saved this long after the last keystroke, so a pasted one works without leaving the field. */
+/** A whole key is saved this long after the last keystroke, so a pasted one works without leaving the field. */
 const KEY_SAVE_MS = 600
+/** What the server's key looks like: 32 random bytes in base64url. Anything else may be a key half typed. */
+const WHOLE_KEY = /^[A-Za-z0-9_-]{43}$/
 
 /** The cut-out server in settings: where it is, its key, whether it answers, and "cut out all". */
 export function ServerRows({ settings, active }: { settings: Settings; active: Item[] }) {
@@ -75,9 +77,11 @@ export function ServerRows({ settings, active }: { settings: Settings; active: I
   useEffect(
     () => () => {
       clearTimeout(keyTimer.current)
-      const { url: typedUrl, key: typedKey } = unsaved.current
-      const patch = { ...(typedUrl === null ? null : urlPatch(typedUrl)), ...(typedKey === null ? null : keyPatch(typedKey)) }
-      if (Object.keys(patch).length > 0) void patchSettings(patch).catch(() => {})
+      // The key is kept: leaving is the end of typing it. An address that was not confirmed is dropped:
+      // the key would be sent to wherever the letters typed so far happen to point.
+      const typedKey = unsaved.current.key
+      const patch = typedKey === null ? null : keyPatch(typedKey)
+      if (patch) void patchSettings(patch).catch(() => {})
       // The result of a finished run is for this visit only.
       dismissBulk()
     },
@@ -137,7 +141,8 @@ export function ServerRows({ settings, active }: { settings: Settings; active: I
             unsaved.current.key = e.target.value
             setKeyDraft(e.target.value)
             clearTimeout(keyTimer.current)
-            keyTimer.current = setTimeout(() => void saveKey(false), KEY_SAVE_MS)
+            // A part of a key is not saved while it is being typed: it would be sent to the server as it is.
+            if (WHOLE_KEY.test(e.target.value.trim())) keyTimer.current = setTimeout(() => void saveKey(false), KEY_SAVE_MS)
           }}
           onKeyDown={(e) => {
             if (e.key === 'Enter') void saveKey(false)
