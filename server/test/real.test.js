@@ -25,3 +25,16 @@ test('the real model turns a JPEG and a WebP photo into a PNG with transparency'
     assert.ok(data[(480 * 1280 + 640) * 4 + 3] > 240, `${mime}: middle is kept`)
   }
 })
+
+test('the size read from the first bytes matches real JPEG, PNG and WebP files', { skip: !installed }, async () => {
+  const { default: sharp } = await import('sharp')
+  const { dimensions } = await import('../src/size.js')
+  const picture = () => sharp({ create: { width: 123, height: 45, channels: 4, background: { r: 200, g: 30, b: 30, alpha: 0.5 } } })
+  const want = { width: 123, height: 45 }
+  assert.deepEqual(dimensions(await picture().jpeg().toBuffer()), want)
+  assert.deepEqual(dimensions(await picture().jpeg({ progressive: true }).toBuffer()), want)
+  assert.deepEqual(dimensions(await picture().png().toBuffer()), want)
+  assert.deepEqual(dimensions(await picture().webp().toBuffer()), want)
+  assert.deepEqual(dimensions(await picture().webp({ lossless: true }).toBuffer()), want)
+  assert.deepEqual(dimensions(await picture().removeAlpha().webp().toBuffer()), want)
+})

@@ -75,3 +75,9 @@ export async function ensureCertificate({ read, renew, warn, now }) {
   }
   return renewed
 }
+
+/** A line for the start-up output: until when the certificate is good. */
+export function expiryLine(pem, now) {
+  const date = new X509Certificate(pem).validToDate.toISOString().slice(0, 10)
+  return `Сертифікат діє до ${date} (ще днів: ${daysLeft(pem, now)}). Він оновлюється під час запуску сервера.`
+}

@@ -13,6 +13,9 @@ export declare function createApp(options: {
   remover: Remover
   version: string
   maxBytes?: number
+  maxDrain?: number
   maxWaiting?: number
+  maxPixels?: number
+  removeTimeoutMs?: number
   log?: (line: string) => void
 }): (req: IncomingMessage, res: ServerResponse) => void

@@ -1,9 +1,14 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
+import { dimensions } from './size.js'
 
 /** @typedef {{ remove(bytes: Buffer, mime: string): Promise<Buffer> }} Remover */
 
 export const MAX_PHOTO_BYTES = 32 * 1024 * 1024
 const MAX_WAITING = 20
+/** A phone photo has 12 to 50 million pixels; decoded, each takes four bytes and the model several copies. */
+export const MAX_PIXELS = 64_000_000
+/** The model needs a few seconds. Past this it is taken as stuck. */
+const REMOVE_TIMEOUT_MS = 60_000
 const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 
 /** The kind of picture, read from its first bytes. A header can say anything. */
@@ -32,10 +37,26 @@ function bearer(req) {
   return header.slice('Bearer '.length)
 }
 
-class TooLarge extends Error {}
+class TooLarge extends Error {
+  name = 'TooLarge'
+}
+/** The sender closed the connection before its turn came. */
+class Gone extends Error {}
+class TookTooLong extends Error {}
+
+/** The promise's result, or TookTooLong when it does not come in time. */
+function within(ms, promise) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new TookTooLong()), ms)
+    promise.then(
+      (value) => (clearTimeout(timer), resolve(value)),
+      (error) => (clearTimeout(timer), reject(error)),
+    )
+  })
+}
 
 /** Reads the body, giving up as soon as it is over the limit: an oversized photo is never held in memory. */
-function readBody(req, maxBytes) {
+export function readBody(req, maxBytes) {
   return new Promise((resolve, reject) => {
     const chunks = []
     let size = 0
@@ -57,9 +78,25 @@ function readBody(req, maxBytes) {
 /**
  * The server's whole behaviour as one request handler.
  *
- * @param {{ key: string, origin: string, remover: Remover, version: string, maxBytes?: number, maxWaiting?: number, log?: (line: string) => void }} options
+ * @param {{
+ *   key: string, origin: string, remover: Remover, version: string,
+ *   maxBytes?: number, maxDrain?: number, maxWaiting?: number, maxPixels?: number, removeTimeoutMs?: number,
+ *   log?: (line: string) => void,
+ * }} options
  */
-export function createApp({ key, origin, remover, version, maxBytes = MAX_PHOTO_BYTES, maxWaiting = MAX_WAITING, log = () => {} }) {
+export function createApp({
+  key,
+  origin,
+  remover,
+  version,
+  maxBytes = MAX_PHOTO_BYTES,
+  // How much of a refused body is read and thrown away so that the refusal can be delivered.
+  maxDrain = 4 * maxBytes,
+  maxWaiting = MAX_WAITING,
+  maxPixels = MAX_PIXELS,
+  removeTimeoutMs = REMOVE_TIMEOUT_MS,
+  log = () => {},
+}) {
   /** Photos being cut out or waiting for their turn. */
   let inLine = 0
   let tail = Promise.resolve()
@@ -87,16 +124,24 @@ export function createApp({ key, origin, remover, version, maxBytes = MAX_PHOTO_
     res.end(JSON.stringify(body))
   }
 
-  /** Answers without having read the photo. The rest of it is thrown away, up to the limit. */
+  /**
+   * Refuses a request whose body is not wanted. The body is read to its end and thrown away first:
+   * answering while the sender is still uploading makes the connection break, and the sender then sees a
+   * dead server instead of the reason. Only a body far over the limit is cut off.
+   */
   function refuse(req, res, status, error) {
-    res.setHeader('Connection', 'close')
+    const answer = () => {
+      if (!res.headersSent && !res.destroyed) json(res, status, { error })
+    }
+    if (req.readableEnded) return answer()
     let seen = 0
     req.on('data', (chunk) => {
       seen += chunk.length
-      if (seen > maxBytes) req.destroy()
+      if (seen > maxDrain) res.destroy()
     })
+    req.on('end', answer)
+    req.on('error', () => {})
     req.resume()
-    json(res, status, { error })
   }
 
   async function cutout(req, res) {
@@ -118,15 +163,33 @@ export function createApp({ key, origin, remover, version, maxBytes = MAX_PHOTO_
       }
       const mime = sniff(bytes)
       if (!mime) return json(res, 415, { error: 'not-a-photo' })
+      const size = dimensions(bytes)
+      if (size && size.width * size.height > maxPixels) return json(res, 413, { error: 'too-large' })
+
+      // Its sender may leave while the photo waits for its turn: then there is nobody to cut it out for.
+      let gone = false
+      res.on('close', () => {
+        gone = true
+        bytes = undefined
+      })
 
       const started = Date.now()
       let result
       try {
-        result = await inTurn(() => remover.remove(bytes, mime))
+        result = await inTurn(() => {
+          if (gone) throw new Gone()
+          return within(removeTimeoutMs, remover.remove(bytes, mime))
+        })
       } catch (e) {
+        if (e instanceof Gone || gone) return
+        if (e instanceof TookTooLong) {
+          log(`cut-out gave no result in ${removeTimeoutMs} ms`)
+          return json(res, 504, { error: 'timeout' })
+        }
         log(`cut-out failed: ${e instanceof Error ? e.message : e}`)
         return json(res, 422, { error: 'bad-photo' })
       }
+      if (gone) return
       log(`cut-out done in ${Date.now() - started} ms`)
       res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': result.length, 'Cache-Control': 'no-store' })
       res.end(result)

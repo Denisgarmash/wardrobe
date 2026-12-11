@@ -1,4 +1,5 @@
 // Starts the cut-out server: certificate first, then HTTPS on the home network.
+import './check-node.js'
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
@@ -7,13 +8,14 @@ import { networkInterfaces } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createApp } from './app.js'
-import { certPaths, ensureCertificate, legoArgs } from './cert.js'
+import { certPaths, ensureCertificate, expiryLine, legoArgs } from './cert.js'
+import { loadEnv } from './env.js'
 import { loadOrCreateKey } from './key.js'
+import { homeAddresses } from './net.js'
 import { createRemover } from './remover.js'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const envFile = join(root, '.env')
-if (existsSync(envFile)) process.loadEnvFile(envFile)
+loadEnv(join(root, '.env'))
 
 const domain = process.env.DOMAIN || 'pc.garderobchik.site'
 const port = Number(process.env.PORT || 8787)
@@ -56,12 +58,15 @@ async function read() {
   }
 }
 
-/** The addresses of this PC on the home network: one of them goes into the DNS record. */
-function homeAddresses() {
-  return Object.values(networkInterfaces())
-    .flat()
-    .filter((net) => net && net.family === 'IPv4' && !net.internal)
-    .map((net) => net.address)
+/** Which address of this PC goes into the DNS record: the one the home router gave it. */
+function addressLines() {
+  const { likely, other } = homeAddresses(networkInterfaces())
+  const lines = []
+  if (likely.length === 1) lines.push(`Адреса цього ПК в домашній мережі (вона має бути в DNS-записі): ${likely[0]}`)
+  else if (likely.length > 1) lines.push(`Адреси цього ПК в домашній мережі (одна з них має бути в DNS-записі): ${likely.join(', ')}`)
+  else lines.push('Адресу цього ПК в домашній мережі не знайдено: перевір підключення до роутера.')
+  if (other.length) lines.push(`Не для DNS-запису (віртуальні адаптери, VPN): ${other.join(', ')}`)
+  return lines
 }
 
 const { version } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
@@ -85,7 +90,8 @@ server.on('error', (e) =>
 
 server.listen(port, '0.0.0.0', () => {
   console.log(`\nСервер вирізання працює: https://${domain}:${port}`)
-  console.log(`Адреси цього ПК в домашній мережі: ${homeAddresses().join(', ') || 'не знайдено'}`)
+  for (const line of addressLines()) console.log(line)
+  console.log(expiryLine(tls.cert, Date.now()))
   console.log(created ? '\nСтворено новий ключ. Впиши його в додатку: Налаштування → Сервер вирізання.' : '\nКлюч для додатка:')
   console.log(`\n    ${key}\n`)
   console.log('Щоб зупинити сервер, закрий це вікно або натисни Ctrl+C.')

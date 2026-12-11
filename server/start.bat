@@ -9,8 +9,9 @@ if errorlevel 1 (
   exit /b 1
 )
 
-if not exist node_modules (
-  echo First start: installing packages, this takes a few minutes...
+rem The model package is the last to arrive: without it the install was never finished.
+if not exist "node_modules\@imgly\background-removal-node\package.json" (
+  echo Installing packages, this takes a few minutes...
   call npm install --omit=dev
   if errorlevel 1 (
     echo npm install failed. See the messages above.
