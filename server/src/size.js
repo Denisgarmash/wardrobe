@@ -48,6 +48,11 @@ function jpeg(bytes) {
       at++
       continue
     }
+    // Markers that stand alone, with no length after them.
+    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+      at += 2
+      continue
+    }
     // The picture data starts, or the file ends, with no frame header seen.
     if (marker === 0xda || marker === 0xd9) return undefined
     const frame = marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc

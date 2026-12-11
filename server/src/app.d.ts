@@ -17,5 +17,8 @@ export declare function createApp(options: {
   maxWaiting?: number
   maxPixels?: number
   removeTimeoutMs?: number
+  stuckWarnMs?: number
   log?: (line: string) => void
-}): (req: IncomingMessage, res: ServerResponse) => void
+}): ((req: IncomingMessage, res: ServerResponse) => void) & {
+  state(): { inLine: number; left: number; stuck: boolean }
+}

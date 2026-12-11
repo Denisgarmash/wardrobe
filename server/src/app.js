@@ -9,6 +9,8 @@ const MAX_WAITING = 20
 export const MAX_PIXELS = 64_000_000
 /** The model needs a few seconds. Past this it is taken as stuck. */
 const REMOVE_TIMEOUT_MS = 60_000
+/** A call still running this long after it was given up on will hardly end by itself. */
+const STUCK_WARN_MS = 5 * 60_000
 const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 
 /** The kind of picture, read from its first bytes. A header can say anything. */
@@ -43,6 +45,8 @@ class TooLarge extends Error {
 /** The sender closed the connection before its turn came. */
 class Gone extends Error {}
 class TookTooLong extends Error {}
+/** The model is still busy with a photo that was given up on. */
+class Busy extends Error {}
 
 /** The promise's result, or TookTooLong when it does not come in time. */
 function within(ms, promise) {
@@ -81,6 +85,7 @@ export function readBody(req, maxBytes) {
  * @param {{
  *   key: string, origin: string, remover: Remover, version: string,
  *   maxBytes?: number, maxDrain?: number, maxWaiting?: number, maxPixels?: number, removeTimeoutMs?: number,
+ *   stuckWarnMs?: number,
  *   log?: (line: string) => void,
  * }} options
  */
@@ -95,11 +100,41 @@ export function createApp({
   maxWaiting = MAX_WAITING,
   maxPixels = MAX_PIXELS,
   removeTimeoutMs = REMOVE_TIMEOUT_MS,
+  stuckWarnMs = STUCK_WARN_MS,
   log = () => {},
 }) {
   /** Photos being cut out or waiting for their turn. */
   let inLine = 0
   let tail = Promise.resolve()
+  /** A model call that was given up on and has not ended yet. It cannot be called off, only waited for. */
+  let stuck = false
+  /** Senders that left before their photo's turn came. */
+  let left = 0
+
+  /**
+   * Cuts out one photo, giving up on the wait after the time limit. The call itself goes on: until it
+   * ends nothing else is started, because two at once would fight for every core and for memory.
+   */
+  function remove(bytes, mime) {
+    if (stuck) throw new Busy()
+    const call = Promise.resolve().then(() => remover.remove(bytes, mime))
+    return within(removeTimeoutMs, call).catch((e) => {
+      if (!(e instanceof TookTooLong)) throw e
+      stuck = true
+      const warn = setTimeout(
+        () => log('the cut-out that got stuck is still running: restart the server (close this window and run start.bat again)'),
+        stuckWarnMs,
+      )
+      warn.unref?.()
+      const over = () => {
+        clearTimeout(warn)
+        stuck = false
+        log('the cut-out that got stuck has ended; the server takes photos again')
+      }
+      call.then(over, over)
+      throw e
+    })
+  }
 
   /** Runs the jobs one after another: the model takes every core, two at once would only be slower. */
   function inTurn(job) {
@@ -120,8 +155,9 @@ export function createApp({
   }
 
   function json(res, status, body) {
+    const text = JSON.stringify(body)
     res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
-    res.end(JSON.stringify(body))
+    res.end(text)
   }
 
   /**
@@ -150,11 +186,21 @@ export function createApp({
     const declared = String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase()
     if (!PHOTO_TYPES.includes(declared)) return refuse(req, res, 415, 'not-a-photo')
     if (Number(req.headers['content-length'] ?? 0) > maxBytes) return refuse(req, res, 413, 'too-large')
-    if (inLine > maxWaiting) return refuse(req, res, 503, 'busy')
+    if (stuck || inLine > maxWaiting) return refuse(req, res, 503, 'busy')
+
+    // Its sender may leave during the upload or while the photo waits for its turn: then there is nobody
+    // to cut it out for.
+    let gone = false
+    let bytes
+    let answered = false
+    res.on('close', () => {
+      if (!answered && !gone) left++
+      gone = true
+      bytes = undefined
+    })
 
     inLine++
     try {
-      let bytes
       try {
         bytes = await readBody(req, maxBytes)
       } catch (e) {
@@ -163,33 +209,30 @@ export function createApp({
       }
       const mime = sniff(bytes)
       if (!mime) return json(res, 415, { error: 'not-a-photo' })
+      // A picture whose size cannot be read is not handed to the model: it could be of any size.
       const size = dimensions(bytes)
-      if (size && size.width * size.height > maxPixels) return json(res, 413, { error: 'too-large' })
-
-      // Its sender may leave while the photo waits for its turn: then there is nobody to cut it out for.
-      let gone = false
-      res.on('close', () => {
-        gone = true
-        bytes = undefined
-      })
+      if (!size) return json(res, 415, { error: 'not-a-photo' })
+      if (size.width * size.height > maxPixels) return json(res, 413, { error: 'too-large' })
 
       const started = Date.now()
       let result
       try {
         result = await inTurn(() => {
-          if (gone) throw new Gone()
-          return within(removeTimeoutMs, remover.remove(bytes, mime))
+          if (gone || res.destroyed) throw new Gone()
+          return remove(bytes, mime)
         })
       } catch (e) {
         if (e instanceof Gone || gone) return
+        if (e instanceof Busy) return json(res, 503, { error: 'busy' })
         if (e instanceof TookTooLong) {
-          log(`cut-out gave no result in ${removeTimeoutMs} ms`)
+          log(`cut-out gave no result in ${removeTimeoutMs} ms; photos are turned away until it ends`)
           return json(res, 504, { error: 'timeout' })
         }
         log(`cut-out failed: ${e instanceof Error ? e.message : e}`)
         return json(res, 422, { error: 'bad-photo' })
       }
       if (gone) return
+      answered = true
       log(`cut-out done in ${Date.now() - started} ms`)
       res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': result.length, 'Cache-Control': 'no-store' })
       res.end(result)
@@ -198,8 +241,11 @@ export function createApp({
     }
   }
 
-  return function app(req, res) {
-    const path = new URL(req.url ?? '/', 'http://localhost').pathname
+  function handle(req, res) {
+    // Only the path matters. A request line that is not an address at all has none.
+    const target = req.url ?? '/'
+    if (!target.startsWith('/') || target.startsWith('//')) return refuse(req, res, 400, 'bad-request')
+    const path = target.split('?')[0]
     cors(req, res)
     res.setHeader('X-Content-Type-Options', 'nosniff')
 
@@ -226,4 +272,22 @@ export function createApp({
       else res.destroy()
     })
   }
+
+  function app(req, res) {
+    try {
+      handle(req, res)
+    } catch (e) {
+      // Whatever went wrong with this request, the next one must still be answered.
+      log(`request failed: ${e instanceof Error ? e.message : e}`)
+      try {
+        if (!res.headersSent) json(res, 500, { error: 'server' })
+        else res.destroy()
+      } catch {
+        res.destroy()
+      }
+    }
+  }
+  /** What is going on inside, for the start-up log and for tests. */
+  app.state = () => ({ inLine, left, stuck })
+  return app
 }

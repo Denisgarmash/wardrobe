@@ -13,12 +13,12 @@ import { loadEnv } from './env.js'
 import { loadOrCreateKey } from './key.js'
 import { homeAddresses } from './net.js'
 import { createRemover } from './remover.js'
+import { keepServing, portFrom, tune } from './serving.js'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 loadEnv(join(root, '.env'))
 
 const domain = process.env.DOMAIN || 'pc.garderobchik.site'
-const port = Number(process.env.PORT || 8787)
 const origin = process.env.APP_ORIGIN || 'https://denisgarmash.github.io'
 const certDir = join(root, 'certs')
 const paths = certPaths(certDir, domain)
@@ -26,6 +26,13 @@ const paths = certPaths(certDir, domain)
 function fail(message) {
   console.error(`\n[помилка] ${message}\n`)
   process.exit(1)
+}
+
+let port
+try {
+  port = portFrom(process.env.PORT)
+} catch (e) {
+  fail(e.message)
 }
 
 /** lego.exe beside the server on Windows; otherwise whatever `lego` the system has. */
@@ -81,8 +88,10 @@ const remover = await createRemover().catch((e) =>
 
 const { key, created } = await loadOrCreateKey(join(root, 'key.txt'))
 
-const app = createApp({ key, origin, remover, version, log: (line) => console.log(`${new Date().toLocaleTimeString()} ${line}`) })
+const log = (line) => console.log(`${new Date().toLocaleTimeString()} ${line}`)
+const app = createApp({ key, origin, remover, version, log })
 const server = createServer({ cert: tls.cert, key: tls.key }, app)
+tune(server)
 
 server.on('error', (e) =>
   fail(e.code === 'EADDRINUSE' ? `Порт ${port} зайнятий: сервер уже запущено в іншому вікні?` : String(e)),
@@ -95,4 +104,7 @@ server.listen(port, '0.0.0.0', () => {
   console.log(created ? '\nСтворено новий ключ. Впиши його в додатку: Налаштування → Сервер вирізання.' : '\nКлюч для додатка:')
   console.log(`\n    ${key}\n`)
   console.log('Щоб зупинити сервер, закрий це вікно або натисни Ctrl+C.')
+  // From here on a fault in one request is written down and the server goes on. Faults during the start
+  // above still end it, with their reason.
+  keepServing(process, log)
 })

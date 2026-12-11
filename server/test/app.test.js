@@ -2,12 +2,13 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { after, before, beforeEach, test } from 'node:test'
 import { createApp } from '../src/app.js'
+import { jpeg, png, webp } from './photos.js'
 
 const KEY = 'right-key'
 const ORIGIN = 'https://app.example'
-const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 6, 7, 8])
-const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4])
-const WEBP = Buffer.from('RIFF\0\0\0\0WEBPVP8 ', 'latin1')
+const JPEG = jpeg(24)
+const PNG = png()
+const WEBP = webp()
 
 /** What the fake remover was asked to do, and how it should behave. */
 let calls

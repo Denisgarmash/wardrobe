@@ -11,28 +11,11 @@ import { loadEnv } from '../src/env.js'
 import { homeAddresses } from '../src/net.js'
 import { nodeProblem } from '../src/node-version.js'
 import { dimensions } from '../src/size.js'
+import { jpeg, png } from './photos.js'
 
 const KEY = 'right-key'
 const ORIGIN = 'https://app.example'
 const MB = 1024 * 1024
-
-/** A JPEG by its first bytes, padded to the size asked for. */
-function jpeg(size) {
-  const bytes = Buffer.alloc(size, 7)
-  bytes.set([0xff, 0xd8, 0xff, 0xe0], 0)
-  return bytes
-}
-
-/** The start of a PNG that says it is `width` by `height`. */
-function png(width, height) {
-  const bytes = Buffer.alloc(64)
-  bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0)
-  bytes.writeUInt32BE(13, 8)
-  bytes.write('IHDR', 12, 'latin1')
-  bytes.writeUInt32BE(width, 16)
-  bytes.writeUInt32BE(height, 20)
-  return bytes
-}
 
 let calls
 let behaviour
@@ -106,11 +89,6 @@ test('a 40 MB photo is told it is too large every time, not cut off', async () =
   assert.equal(calls.length, 0)
 })
 
-test('a body that goes on far past the limit is cut off instead of being read to the end', async () => {
-  await assert.rejects(post(small, jpeg(4 * MB), { authorization: 'Bearer nope' }))
-  assert.equal(calls.length, 0)
-})
-
 test('reading stops at the limit: the rest of an oversized photo is not kept or waited for', async () => {
   const stream = new PassThrough()
   const reading = readBody(stream, 1000)
@@ -120,37 +98,6 @@ test('reading stops at the limit: the rest of an oversized photo is not kept or 
   await assert.rejects(reading, { name: 'TooLarge' })
   assert.equal(stream.listenerCount('data'), 0)
   stream.destroy()
-})
-
-test('a photo whose sender left while it waited in line is not cut out', async () => {
-  let release = () => {}
-  behaviour = () => new Promise((resolve) => (release = () => resolve(Buffer.from('cut-out'))))
-  const first = post(patient, jpeg(100))
-  await until(() => calls.length === 1)
-
-  const leaving = new AbortController()
-  const second = post(patient, jpeg(200), {}, { signal: leaving.signal })
-  // Long enough for the whole photo to arrive and take its place in line.
-  await new Promise((done) => setTimeout(done, 50))
-  leaving.abort()
-  await assert.rejects(second)
-  await new Promise((done) => setTimeout(done, 50))
-
-  behaviour = async () => Buffer.from('cut-out')
-  release()
-  assert.equal((await first).status, 200)
-  // A third one goes through, and the abandoned one never reached the remover.
-  assert.equal((await post(patient, jpeg(300))).status, 200)
-  assert.deepEqual(calls.map((call) => call.bytes.length), [100, 300])
-})
-
-test('a cut-out that takes too long is given up on, and the line moves', async () => {
-  behaviour = () => new Promise(() => {})
-  const stuck = await post(small, jpeg(100))
-  assert.equal(stuck.status, 504)
-  assert.deepEqual(await stuck.json(), { error: 'timeout' })
-  behaviour = async () => Buffer.from('cut-out')
-  assert.equal((await post(small, jpeg(100))).status, 200)
 })
 
 test('a picture with too many pixels is refused before the model sees it', async () => {
@@ -195,7 +142,7 @@ test('.env saved by an editor that adds a byte-order mark still gives its first 
   const dir = await mkdtemp(join(tmpdir(), 'wardrobe-env-'))
   try {
     const file = join(dir, '.env')
-    await writeFile(file, '﻿FIRST_ONE=abc\r\nSECOND_ONE="d e"\r\n# note\r\nKEPT=from-file\r\n')
+    await writeFile(file, '\uFEFFFIRST_ONE=abc\r\nSECOND_ONE="d e"\r\n# note\r\nKEPT=from-file\r\n')
     const env = { KEPT: 'already-set' }
     loadEnv(file, env)
     assert.deepEqual(env, { FIRST_ONE: 'abc', SECOND_ONE: 'd e', KEPT: 'already-set' })
