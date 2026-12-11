@@ -280,8 +280,13 @@ test('in "cut out all" a full phone ends the run with that reason', async () => 
 })
 
 test('in "cut out all" a thing deleted during the run is not counted as cut out', async () => {
+  // Made a moment apart, so which one is first in line is certain.
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(1000)
   const a = await thing()
+  vi.setSystemTime(2000)
   const b = await thing()
+  vi.useRealTimers()
   send.mockImplementationOnce(async () => {
     await deleteItemForever(b.id)
     return img(9, 'image/png')
