@@ -3,20 +3,26 @@ import { addItem, deleteItemForever, discardItem, getItem, getPhotos, setCutout 
 import { patchSettings } from '../db/settings'
 import type { StoredImage } from '../domain/types'
 import { bytesOf, img, resetDb } from '../test/db'
-import { cutOut, CutoutError } from './client'
+import { db, StorageFullError } from '../db/db'
+import { checkServer, cutOut, CutoutError } from './client'
+import { getServerStatus, resetServerStatus } from './status'
 import { cutOutItem, getWork, media, resetWork, startBulk, stopBulk, subscribeWork, whenWorkIdle } from './work'
 
 vi.mock('./client', async (original) => ({
   ...(await original<typeof import('./client')>()),
+  checkServer: vi.fn(),
   cutOut: vi.fn(),
 }))
 
 const send = vi.mocked(cutOut)
+const check = vi.mocked(checkServer)
 
 beforeEach(async () => {
   await resetDb()
   resetWork()
+  resetServerStatus()
   send.mockReset()
+  check.mockReset().mockResolvedValue('on')
   await patchSettings({ kind: 'men', serverKey: 'k', serverUrl: 'https://pc.example:1' })
   // The real one needs a canvas. This one marks what it was given, so the test can follow the bytes.
   vi.spyOn(media, 'finish').mockImplementation(async (png: StoredImage) => ({
@@ -40,7 +46,7 @@ test('the photo goes to the server and the cut-out is stored with its small pict
   const item = await thing()
   send.mockResolvedValue(img(9, 'image/png'))
   await cutOutItem(item.id)
-  expect(send).toHaveBeenCalledWith('https://pc.example:1', 'k', expect.objectContaining({ mime: 'image/webp' }))
+  expect(send).toHaveBeenCalledWith('https://pc.example:1', 'k', expect.objectContaining({ mime: 'image/webp' }), expect.any(AbortSignal))
   expect(bytesOf(send.mock.calls[0][2])).toEqual([1, 1, 1])
   const photos = await getPhotos(item.id)
   expect(bytesOf(photos?.cutout)).toEqual([9, 9, 9])
@@ -92,12 +98,35 @@ test('a photo the server cannot handle is marked failed and keeps its original',
   expect(bytesOf((await getPhotos(item.id))?.photo)).toEqual([1, 1, 1])
 })
 
-test('an answer the phone cannot read as a picture counts as a server failure', async () => {
+test('an answer the phone cannot turn into a picture is this photo\'s failure: marked, original kept', async () => {
   const item = await thing()
   send.mockResolvedValue(img(9, 'image/png'))
   vi.mocked(media.finish).mockRejectedValue(new Error('decode'))
-  expect(await codeOf(cutOutItem(item.id))).toBe('server')
+  expect(await codeOf(cutOutItem(item.id))).toBe('photo')
   expect((await getPhotos(item.id))?.cutout).toBeUndefined()
+  expect((await getItem(item.id))?.cutoutStatus).toBe('failed')
+})
+
+test('before a photo is sent the server is asked; a silent one costs four seconds, not two minutes', async () => {
+  const item = await thing()
+  check.mockResolvedValue('off')
+  expect(await codeOf(cutOutItem(item.id))).toBe('offline')
+  expect(send).not.toHaveBeenCalled()
+  // The screens hear about it too.
+  expect(getServerStatus()).toBe('off')
+  check.mockResolvedValue('key')
+  expect(await codeOf(cutOutItem(item.id))).toBe('key')
+  expect(send).not.toHaveBeenCalled()
+  expect((await getItem(item.id))?.cutoutStatus).toBe('pending')
+})
+
+test('no room left on the phone is said as such', async () => {
+  const item = await thing()
+  send.mockResolvedValue(img(9, 'image/png'))
+  const put = vi.spyOn(db.photos, 'put').mockRejectedValue(new StorageFullError())
+  expect(await codeOf(cutOutItem(item.id))).toBe('storage')
+  put.mockRestore()
+  expect((await getItem(item.id))?.cutoutStatus).toBe('pending')
 })
 
 test('without a key nothing is sent', async () => {
@@ -180,18 +209,88 @@ test('in "cut out all" a server that stops answering ends the run with the reaso
   expect(send).toHaveBeenCalledTimes(2)
 })
 
-test('"cut out all" can be stopped; the thing in hand is finished, the rest wait', async () => {
+test('"cut out all" stops at once, even while the server is silent; the thing in hand waits again', async () => {
+  const first = await thing()
   await thing()
   await thing()
+  let signal: AbortSignal | undefined
+  send.mockImplementation(
+    (_url, _key, _photo, given) =>
+      new Promise((_resolve, reject) => {
+        signal = given
+        given?.addEventListener('abort', () => reject(new CutoutError('stopped')))
+      }),
+  )
+  startBulk()
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+  const seen: Array<boolean | undefined> = []
+  const off = subscribeWork(() => seen.push(getWork().bulk?.stopping))
+  stopBulk()
+  expect(signal?.aborted).toBe(true)
+  expect(seen).toContain(true)
+  await whenWorkIdle()
+  off()
+  expect(send).toHaveBeenCalledTimes(1)
+  expect(getWork().bulk).toEqual({ running: false, total: 3, done: 0, failed: 0, stopped: true })
+  expect((await getItem(first.id))?.cutoutStatus).toBe('pending')
+})
+
+test('in "cut out all" a picture the phone cannot store does not block the ones after it', async () => {
+  const a = await thing()
+  const b = await thing()
+  send.mockResolvedValue(img(9, 'image/png'))
+  // The first one in line gets an answer the phone cannot read.
+  vi.mocked(media.finish).mockRejectedValueOnce(new Error('decode'))
+  startBulk()
+  await whenWorkIdle()
+  expect(send).toHaveBeenCalledTimes(2)
+  expect(getWork().bulk).toEqual({ running: false, total: 2, done: 1, failed: 1 })
+  const marks = [(await getItem(a.id))?.cutoutStatus, (await getItem(b.id))?.cutoutStatus]
+  expect(marks.sort()).toEqual(['done', 'failed'])
+  // The next run leaves the bad one alone: it is tried again from its own screen.
+  send.mockClear()
+  startBulk()
+  await whenWorkIdle()
+  expect(send).not.toHaveBeenCalled()
+  expect(getWork().bulk).toEqual({ running: false, total: 0, done: 0, failed: 0 })
+})
+
+test('in "cut out all" one odd server failure is counted and the run goes on; three in a row end it', async () => {
+  for (let i = 0; i < 6; i++) await thing()
+  send
+    .mockRejectedValueOnce(new CutoutError('server'))
+    .mockResolvedValueOnce(img(9, 'image/png'))
+    .mockRejectedValue(new CutoutError('server'))
+  startBulk()
+  await whenWorkIdle()
+  expect(send).toHaveBeenCalledTimes(5)
+  expect(getWork().bulk).toEqual({ running: false, total: 6, done: 1, failed: 4, error: 'server' })
+})
+
+test('in "cut out all" a full phone ends the run with that reason', async () => {
   await thing()
-  send.mockImplementation(async () => {
-    stopBulk()
+  await thing()
+  send.mockResolvedValue(img(9, 'image/png'))
+  const put = vi.spyOn(db.photos, 'put').mockRejectedValue(new StorageFullError())
+  startBulk()
+  await whenWorkIdle()
+  put.mockRestore()
+  expect(send).toHaveBeenCalledTimes(1)
+  expect(getWork().bulk).toEqual({ running: false, total: 2, done: 0, failed: 0, error: 'storage' })
+})
+
+test('in "cut out all" a thing deleted during the run is not counted as cut out', async () => {
+  const a = await thing()
+  const b = await thing()
+  send.mockImplementationOnce(async () => {
+    await deleteItemForever(b.id)
     return img(9, 'image/png')
   })
   startBulk()
   await whenWorkIdle()
   expect(send).toHaveBeenCalledTimes(1)
-  expect(getWork().bulk).toEqual({ running: false, total: 3, done: 1, failed: 0, stopped: true })
+  expect(getWork().bulk).toEqual({ running: false, total: 1, done: 1, failed: 0 })
+  expect((await getItem(a.id))?.cutoutStatus).toBe('done')
 })
 
 test('a second "cut out all" while one runs changes nothing', async () => {

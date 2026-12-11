@@ -171,13 +171,17 @@ test('a full disk during import leaves the wardrobe as it was', async () => {
 })
 
 /** A hand-made backup: valid zip, valid shape, with whatever manifest and items the test wants. */
-function craftedBackup(version: number, itemIds: string[]): Blob {
+function craftedBackup(
+  version: number,
+  itemIds: string[],
+  { cutoutStatus = 'none', settings = { kind: 'men', theme: 'auto', bgRemoval: false } as object } = {},
+): Blob {
   const items = itemIds.map((id) => ({
     id,
     typeId: 'jeans',
     seasons: [],
     state: 'active',
-    cutoutStatus: 'none',
+    cutoutStatus,
     showOriginal: false,
     createdAt: 1,
     updatedAt: 1,
@@ -189,7 +193,7 @@ function craftedBackup(version: number, itemIds: string[]): Blob {
         items,
         places: [],
         customTypes: [],
-        settings: { kind: 'men', theme: 'auto', bgRemoval: false },
+        settings,
         photoMimes: Object.fromEntries(itemIds.map((id) => [id, { photo: 'image/webp', thumb: 'image/webp' }])),
       }),
     ),
@@ -204,6 +208,15 @@ function craftedBackup(version: number, itemIds: string[]): Blob {
 test('a hand-made backup of the current version imports', async () => {
   await importWardrobe(craftedBackup(BACKUP_VERSION, ['a', 'b']))
   expect(await db.items.count()).toBe(2)
+})
+
+test('things an old backup marks as given up on by the phone wait for the server after import', async () => {
+  // A backup made when the phone cut out on its own says so by its settings.
+  await importWardrobe(craftedBackup(BACKUP_VERSION, ['a'], { cutoutStatus: 'failed' }))
+  expect((await db.items.get('a'))?.cutoutStatus).toBe('pending')
+  // In a backup made since, the mark means the server refused the photo, and it stays.
+  await importWardrobe(craftedBackup(BACKUP_VERSION, ['b'], { cutoutStatus: 'failed', settings: { kind: 'men', theme: 'auto' } }))
+  expect((await db.items.get('b'))?.cutoutStatus).toBe('failed')
 })
 
 test('a backup from a newer version is refused and changes nothing', async () => {

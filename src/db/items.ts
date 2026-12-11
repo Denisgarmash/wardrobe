@@ -100,13 +100,14 @@ export async function getThumb(itemId: string): Promise<StoredImage | undefined>
 }
 
 /** Stores a finished cut-out. Does nothing when the thing was deleted meanwhile. */
-export function setCutout(itemId: string, cutout: StoredImage, cutoutThumb: StoredImage): Promise<void> {
+export function setCutout(itemId: string, cutout: StoredImage, cutoutThumb: StoredImage): Promise<boolean> {
   return write(() =>
     db.transaction('rw', db.items, db.photos, async () => {
       const photos = await db.photos.get(itemId)
-      if (!photos) return
+      if (!photos) return false
       await db.photos.put({ ...photos, cutout, cutoutThumb })
       await db.items.update(itemId, { cutoutStatus: 'done' })
+      return true
     }),
   )
 }
@@ -115,8 +116,16 @@ export async function setCutoutStatus(itemId: string, status: CutoutStatus): Pro
   await db.items.update(itemId, { cutoutStatus: status })
 }
 
-/** The active things that have no cut-out yet, oldest first. */
+/** True for a thing "cut out all" should take: no cut-out yet, and the server has not refused its photo. */
+export function awaitsCutout(item: Item): boolean {
+  return item.cutoutStatus !== 'done' && item.cutoutStatus !== 'failed'
+}
+
+/**
+ * The active things that wait for a cut-out, oldest first. The ones whose photo the server could not
+ * handle are left out: they are tried again from their own screen.
+ */
 export async function listWithoutCutout(): Promise<Item[]> {
   const items = await db.items.where('state').equals('active').toArray()
-  return items.filter((item) => item.cutoutStatus !== 'done').sort((a, b) => a.createdAt - b.createdAt)
+  return items.filter(awaitsCutout).sort((a, b) => a.createdAt - b.createdAt)
 }

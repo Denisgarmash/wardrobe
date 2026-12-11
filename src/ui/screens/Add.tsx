@@ -3,6 +3,7 @@ import { useRef, useState, type ChangeEvent } from 'react'
 import { Link } from 'react-router'
 import { StorageFullError } from '../../db/db'
 import { useServerStatus } from '../../cutout/hooks'
+import { refreshServerStatus } from '../../cutout/status'
 import { cutoutMessage } from '../../cutout/message'
 import { cutOutItem } from '../../cutout/work'
 import { addItem } from '../../db/items'
@@ -73,7 +74,12 @@ export function Add() {
     try {
       const item = await addItem(toNewItem(await resolveDrafts(form)), picked.photo, picked.thumb)
       // The thing is saved. With the server in reach its cut-out follows on its own; otherwise it waits.
-      if (serverStatus === 'on') cutOutItem(item.id).catch((e: unknown) => toast.show(cutoutMessage(e)))
+      // What the screen knows may be half a minute old, so a server that was not there is asked once more.
+      if (serverStatus !== 'unset') {
+        void (serverStatus === 'on' ? Promise.resolve(serverStatus) : refreshServerStatus()).then((now) => {
+          if (now === 'on') cutOutItem(item.id).catch((e: unknown) => toast.show(cutoutMessage(e)))
+        })
+      }
     } catch (err) {
       // The form and the photo stay as they are, so nothing the user did is lost.
       toast.show(err instanceof StorageFullError ? uk.errors.storageFull : uk.errors.generic)

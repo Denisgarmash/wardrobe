@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { useSettings } from '../ui/hooks'
 import { getServerStatus, refreshServerStatus, subscribeServerStatus, watchServerStatus, type ServerStatus } from './status'
 import { getWork, subscribeWork, type WorkState } from './work'
@@ -10,13 +10,20 @@ import { getWork, subscribeWork, type WorkState } from './work'
 export function useServerStatus(): ServerStatus {
   const status = useSyncExternalStore(subscribeServerStatus, getServerStatus)
   const settings = useSettings()
+  const loaded = settings !== undefined
   const url = settings?.serverUrl
   const key = settings?.serverKey
+  /** The address and key the server was last asked about from here. */
+  const asked = useRef<{ url: string | undefined; key: string | undefined } | null>(null)
 
   useEffect(() => watchServerStatus(), [])
   useEffect(() => {
-    void refreshServerStatus()
-  }, [url, key])
+    if (!loaded) return
+    const before = asked.current
+    asked.current = { url, key }
+    // Opening the screen has asked already; only a change made since then needs a new question.
+    if (before && (before.url !== url || before.key !== key)) void refreshServerStatus({ fresh: true })
+  }, [loaded, url, key])
 
   return status
 }

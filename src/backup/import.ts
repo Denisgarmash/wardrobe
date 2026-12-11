@@ -126,7 +126,12 @@ async function runImport(file: Blob, onProgress?: (done: number, total: number) 
         if ((await db.importPhotos.count()) !== data.items.length) throw new Error('staging-mismatch')
         const current = await getSettings()
         await Promise.all([db.items.clear(), db.photos.clear(), db.places.clear(), db.customTypes.clear()])
-        await db.items.bulkAdd(data.items)
+        // A backup from the time the phone cut out on its own (it still has that switch in its settings):
+        // "failed" there means the phone gave up, which says nothing about the server.
+        const fromPhoneEra = data.settings.bgRemoval !== undefined
+        await db.items.bulkAdd(
+          fromPhoneEra ? data.items.map((item) => (item.cutoutStatus === 'failed' ? { ...item, cutoutStatus: 'pending' as const } : item)) : data.items,
+        )
         await db.places.bulkAdd(data.places)
         await db.customTypes.bulkAdd(data.customTypes)
         for (const itemId of await db.importPhotos.toCollection().primaryKeys()) {

@@ -68,7 +68,7 @@ test('a slow old answer does not overwrite a newer one', async () => {
   const old = refreshServerStatus()
   await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(1))
   check.mockResolvedValueOnce('off')
-  await refreshServerStatus()
+  await refreshServerStatus({ fresh: true })
   finishOld('on')
   await old
   expect(getServerStatus()).toBe('off')
@@ -80,18 +80,19 @@ test('while a screen watches, the server is asked again every 30 seconds; after 
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
   const stopFirst = watchServerStatus()
   const stopSecond = watchServerStatus()
-  // Each screen asks once as it opens.
+  // Two screens opening at the same moment share one question.
+  await vi.waitFor(() => expect(getServerStatus()).toBe('on'))
+  expect(check).toHaveBeenCalledTimes(1)
+  vi.advanceTimersByTime(30_000)
   await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(2))
+  stopFirst()
+  stopFirst()
   vi.advanceTimersByTime(30_000)
   await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(3))
-  stopFirst()
-  stopFirst()
-  vi.advanceTimersByTime(30_000)
-  await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(4))
   stopSecond()
   vi.advanceTimersByTime(120_000)
   await new Promise((done) => setTimeout(done, 20))
-  expect(check).toHaveBeenCalledTimes(4)
+  expect(check).toHaveBeenCalledTimes(3)
 })
 
 test('a hidden app does not ask', async () => {
@@ -108,4 +109,32 @@ test('a hidden app does not ask', async () => {
   document.dispatchEvent(new Event('visibilitychange'))
   await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(2))
   stop()
+})
+
+test('questions asked while one is on its way share its answer', async () => {
+  await patchSettings({ serverKey: 'k' })
+  let answer: (state: 'on') => void = () => {}
+  check.mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+  const all = [refreshServerStatus(), refreshServerStatus(), refreshServerStatus()]
+  await vi.waitFor(() => expect(check).toHaveBeenCalled())
+  await new Promise((done) => setTimeout(done, 20))
+  expect(check).toHaveBeenCalledTimes(1)
+  answer('on')
+  expect(await Promise.all(all)).toEqual(['on', 'on', 'on'])
+})
+
+test('a question about a changed key or address is not answered with the old one', async () => {
+  await patchSettings({ serverKey: 'old' })
+  const answers: Array<(state: 'on' | 'key') => void> = []
+  check.mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
+  const first = refreshServerStatus()
+  await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(1))
+  await patchSettings({ serverKey: 'new' })
+  const second = refreshServerStatus({ fresh: true })
+  await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(2))
+  expect(check).toHaveBeenLastCalledWith(undefined, 'new')
+  answers[1]('on')
+  answers[0]('key')
+  await Promise.all([first, second])
+  expect(getServerStatus()).toBe('on')
 })

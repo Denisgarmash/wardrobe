@@ -13,6 +13,12 @@ let status: ServerStatus = 'unknown'
 /** Counts the checks, so a slow old answer cannot overwrite a newer one. */
 let latest = 0
 const listeners = new Set<() => void>()
+/** The question on its way to the server, shared by everyone who asks meanwhile. */
+let asking: Promise<ServerStatus> | undefined
+/** When the server last answered a question, or 0. */
+let answeredAt = 0
+/** An answer this young is not asked for again by a screen that has just opened. */
+const JUST_ASKED_MS = 2000
 let watchers = 0
 let timer: ReturnType<typeof setInterval> | undefined
 
@@ -33,18 +39,32 @@ function set(next: ServerStatus) {
   for (const listener of listeners) listener()
 }
 
-/** Asks the server now. Without a key nothing is sent: a wardrobe without a server stays silent. */
-export async function refreshServerStatus(): Promise<ServerStatus> {
+/**
+ * Asks the server now. Without a key nothing is sent: a wardrobe without a server stays silent.
+ * Several screens asking at the same moment share one question. `fresh` asks anew regardless: for when the
+ * address or the key has just changed and a question on its way is about the old ones.
+ */
+export function refreshServerStatus({ fresh = false }: { fresh?: boolean } = {}): Promise<ServerStatus> {
+  if (asking && !fresh) return asking
   const mine = ++latest
-  let next: ServerStatus
-  try {
-    const { serverKey, serverUrl } = await getSettings()
-    next = serverKey ? await checkServer(serverUrl, serverKey) : 'unset'
-  } catch {
-    next = 'off'
-  }
-  if (mine === latest) set(next)
-  return status
+  const run = (async () => {
+    let next: ServerStatus
+    try {
+      const { serverKey, serverUrl } = await getSettings()
+      next = serverKey ? await checkServer(serverUrl, serverKey) : 'unset'
+    } catch {
+      next = 'off'
+    }
+    if (mine === latest) {
+      set(next)
+      answeredAt = Date.now()
+    }
+    return status
+  })().finally(() => {
+    if (asking === run) asking = undefined
+  })
+  asking = run
+  return run
 }
 
 const visible = () => typeof document === 'undefined' || document.visibilityState === 'visible'
@@ -65,7 +85,8 @@ export function watchServerStatus(): () => void {
     }, POLL_MS)
     document.addEventListener('visibilitychange', onVisibility)
   }
-  void refreshServerStatus()
+  // The app asks as it opens; a screen that appears a moment later does not ask the same thing again.
+  if (Date.now() - answeredAt > JUST_ASKED_MS) void refreshServerStatus()
   let stopped = false
   return () => {
     if (stopped) return
@@ -82,6 +103,8 @@ export function watchServerStatus(): () => void {
 /** For tests: back to the state of a fresh start. */
 export function resetServerStatus(): void {
   latest++
+  asking = undefined
+  answeredAt = 0
   status = 'unknown'
   listeners.clear()
   watchers = 0

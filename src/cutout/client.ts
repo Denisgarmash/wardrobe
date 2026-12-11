@@ -16,6 +16,10 @@ export type CutoutErrorCode =
   | 'photo'
   /** Anything else that went wrong on the way. */
   | 'server'
+  /** The phone has no room left to keep the cut-out. */
+  | 'storage'
+  /** Called off by the user. */
+  | 'stopped'
 
 export class CutoutError extends Error {
   code: CutoutErrorCode
@@ -27,14 +31,15 @@ export class CutoutError extends Error {
   }
 }
 
-/** The address as it is used: the saved one, tidied, or the default. */
+/** The address as it is used: the saved one, tidied, or the default. Typed without a scheme, it gets https. */
 export function serverBase(url: string | undefined): string {
   const trimmed = (url ?? '').trim().replace(/\/+$/, '')
-  return trimmed || DEFAULT_SERVER_URL
+  if (!trimmed) return DEFAULT_SERVER_URL
+  return /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
 }
 
 /** An address the browser would let the app call: HTTPS, or this very device for development. */
-function usable(base: string): boolean {
+export function usableAddress(base: string): boolean {
   try {
     const { protocol, hostname } = new URL(base)
     return protocol === 'https:' || (protocol === 'http:' && (hostname === 'localhost' || hostname === '127.0.0.1'))
@@ -43,10 +48,16 @@ function usable(base: string): boolean {
   }
 }
 
+/** A key a request header can carry. The server's own keys are plain letters, digits, "-" and "_". */
+function plainKey(key: string): boolean {
+  return /^[\x21-\x7e]+$/.test(key)
+}
+
 /** Asks the server whether it is there and whether it knows the key. Never throws. */
 export async function checkServer(url: string | undefined, key: string): Promise<'on' | 'off' | 'key'> {
   const base = serverBase(url)
-  if (!usable(base)) return 'off'
+  if (!usableAddress(base)) return 'off'
+  if (!plainKey(key)) return 'key'
   try {
     const res = await fetch(`${base}/health`, {
       headers: { Authorization: `Bearer ${key}` },
@@ -62,34 +73,56 @@ export async function checkServer(url: string | undefined, key: string): Promise
   }
 }
 
-/** Sends a photo to the server and returns the cut-out it made. Throws CutoutError. */
-export async function cutOut(url: string | undefined, key: string, photo: StoredImage): Promise<StoredImage> {
-  if (!key) throw new CutoutError('key')
+/**
+ * Sends a photo to the server and returns the cut-out it made. Throws CutoutError.
+ * `signal` calls the request off: the error is then `stopped`.
+ */
+export async function cutOut(url: string | undefined, key: string, photo: StoredImage, signal?: AbortSignal): Promise<StoredImage> {
+  if (!key || !plainKey(key)) throw new CutoutError('key')
   const base = serverBase(url)
-  if (!usable(base)) throw new CutoutError('offline')
-  let res: Response
+  if (!usableAddress(base)) throw new CutoutError('offline')
+  if (signal?.aborted) throw new CutoutError('stopped')
+
+  // One signal for both ways a request ends early: the user's stop and the time limit.
+  const end = new AbortController()
+  let late = false
+  const timer = setTimeout(() => {
+    late = true
+    end.abort()
+  }, CUTOUT_TIMEOUT_MS)
+  const onStop = () => end.abort()
+  signal?.addEventListener('abort', onStop)
+  /** Why a request that broke off did so. A server that was there a moment ago and went silent is not "off". */
+  const broken = () => new CutoutError(signal?.aborted ? 'stopped' : late ? 'server' : 'offline')
+
   try {
-    res = await fetch(`${base}/cutout`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${key}`, 'Content-Type': photo.mime },
-      body: new Blob([photo.bytes], { type: photo.mime }),
-      cache: 'no-store',
-      signal: AbortSignal.timeout(CUTOUT_TIMEOUT_MS),
-    })
-  } catch {
-    throw new CutoutError('offline')
+    let res: Response
+    try {
+      res = await fetch(`${base}/cutout`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${key}`, 'Content-Type': photo.mime },
+        body: new Blob([photo.bytes], { type: photo.mime }),
+        cache: 'no-store',
+        signal: end.signal,
+      })
+    } catch {
+      throw broken()
+    }
+    if (res.status === 401) throw new CutoutError('key')
+    if (res.status === 413 || res.status === 415 || res.status === 422) throw new CutoutError('photo')
+    if (!res.ok) throw new CutoutError('server')
+    // Something else may sit at this address, a router's page for one.
+    if (!(res.headers.get('content-type') ?? '').startsWith('image/')) throw new CutoutError('server')
+    let bytes: ArrayBuffer
+    try {
+      bytes = await res.arrayBuffer()
+    } catch {
+      throw broken()
+    }
+    if (bytes.byteLength === 0) throw new CutoutError('server')
+    return { bytes, mime: 'image/png' }
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', onStop)
   }
-  if (res.status === 401) throw new CutoutError('key')
-  if (res.status === 413 || res.status === 415 || res.status === 422) throw new CutoutError('photo')
-  if (!res.ok) throw new CutoutError('server')
-  // Something else may sit at this address, a router's page for one.
-  if (!(res.headers.get('content-type') ?? '').startsWith('image/')) throw new CutoutError('server')
-  let bytes: ArrayBuffer
-  try {
-    bytes = await res.arrayBuffer()
-  } catch {
-    throw new CutoutError('offline')
-  }
-  if (bytes.byteLength === 0) throw new CutoutError('server')
-  return { bytes, mime: 'image/png' }
 }

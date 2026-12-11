@@ -1,7 +1,7 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
-import { addItem, getItem, getPhotos, listItems, setCutout } from '../db/items'
+import { addItem, getItem, getPhotos, listItems, setCutout, setCutoutStatus } from '../db/items'
 import { getSettings, patchSettings } from '../db/settings'
 import type { StoredImage } from '../domain/types'
 import { things, uk } from '../i18n/uk'
@@ -120,21 +120,175 @@ test('"cut out all" tells how many things have no cut-out, does them and reports
   expect(await screen.findByText(s.allNone)).toBeInTheDocument()
 })
 
-test('"cut out all" shows progress and can be stopped', async () => {
+/** A server that never answers; a request ends only when it is called off. */
+function silentServer() {
+  send.mockImplementation(
+    (_url, _key, _photo, signal) =>
+      new Promise((_resolve, reject) => {
+        signal?.addEventListener('abort', () => reject(new CutoutError('stopped')))
+      }),
+  )
+}
+
+test('"cut out all" shows progress and stops at once, even while the server is silent', async () => {
   await withKey()
   await thing()
   await thing()
   await thing()
-  let finish: (image: StoredImage) => void = () => {}
-  send.mockImplementation(() => new Promise((resolve) => (finish = resolve)))
+  silentServer()
   renderApp('/settings')
   await userEvent.click(await screen.findByRole('button', { name: new RegExp(s.all) }))
   expect(await screen.findByText(s.progress(0, 3))).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: new RegExp(s.all) })).not.toBeInTheDocument()
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
   await userEvent.click(screen.getByRole('button', { name: s.stop }))
-  finish(img(9, 'image/png'))
-  expect(await screen.findByText(s.stopped(1, 3))).toBeInTheDocument()
+  expect(await screen.findByText(s.stopped(0, 3))).toBeInTheDocument()
   expect(send).toHaveBeenCalledTimes(1)
+  // Nothing was lost: all three still wait.
+  expect(await screen.findByText(s.allHint(things(3)))).toBeInTheDocument()
+})
+
+test('while a stop is taking effect the row says so and the button cannot be pressed twice', async () => {
+  await withKey()
+  await thing()
+  // A request that ignores the stop for a moment, as one that is storing its result would.
+  let release: () => void = () => {}
+  send.mockImplementation(() => new Promise((_resolve, reject) => (release = () => reject(new CutoutError('stopped')))))
+  renderApp('/settings')
+  await userEvent.click(await screen.findByRole('button', { name: new RegExp(s.all) }))
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+  await userEvent.click(screen.getByRole('button', { name: s.stop }))
+  expect(await screen.findByRole('button', { name: s.stopping })).toBeDisabled()
+  release()
+  expect(await screen.findByText(s.stopped(0, 1))).toBeInTheDocument()
+})
+
+test('a run that the server cut short still says how many were done', async () => {
+  await withKey()
+  await thing()
+  await thing()
+  send.mockResolvedValueOnce(img(9, 'image/png')).mockRejectedValue(new CutoutError('offline'))
+  renderApp('/settings')
+  await userEvent.click(await screen.findByRole('button', { name: new RegExp(s.all) }))
+  expect(await screen.findByText(`${s.errors.offline} ${s.ended(1)}`)).toBeInTheDocument()
+})
+
+test('the result of a run is gone after leaving settings', async () => {
+  await withKey()
+  await thing()
+  send.mockRejectedValue(new CutoutError('offline'))
+  const view = renderApp('/settings')
+  await userEvent.click(await screen.findByRole('button', { name: new RegExp(s.all) }))
+  expect(await screen.findByText(new RegExp(s.errors.offline))).toBeInTheDocument()
+  view.unmount()
+  renderApp('/settings')
+  await screen.findByText(s.allHint(things(1)))
+  expect(screen.queryByText(new RegExp(s.errors.offline))).not.toBeInTheDocument()
+})
+
+test('things whose photo the server refused are not offered again in bulk, and settings say where to retry', async () => {
+  await withKey()
+  await thing()
+  send.mockRejectedValue(new CutoutError('photo'))
+  renderApp('/settings')
+  await userEvent.click(await screen.findByRole('button', { name: new RegExp(s.all) }))
+  expect(await screen.findByText(s.finished(0, 1))).toBeInTheDocument()
+  expect(await screen.findByText(s.allRefused(things(1)))).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: new RegExp(s.all) })).toBeDisabled()
+})
+
+test('a full phone is named as the reason, on a thing and in "cut out all"', async () => {
+  await withKey()
+  const item = await thing()
+  send.mockRejectedValue(new CutoutError('storage'))
+  const view = renderApp(`/item/${item.id}`)
+  await userEvent.click(await screen.findByRole('button', { name: uk.item.makeCutout }))
+  expect(await screen.findByText(s.errors.storage)).toBeInTheDocument()
+  view.unmount()
+  renderApp('/settings')
+  await userEvent.click(await screen.findByRole('button', { name: new RegExp(s.all) }))
+  expect(await screen.findByText(`${s.errors.storage} ${s.ended(0)}`)).toBeInTheDocument()
+})
+
+test('a key that is typed or pasted is saved and checked without leaving the field', async () => {
+  renderApp('/settings')
+  const field = await screen.findByLabelText(s.key)
+  await userEvent.click(field)
+  await userEvent.paste('pasted-key')
+  expect(field).toHaveFocus()
+  await waitFor(async () => expect((await getSettings()).serverKey).toBe('pasted-key'), { timeout: 3000 })
+  expect(await screen.findByText(s.status.on)).toBeInTheDocument()
+  expect(field).toHaveFocus()
+  expect(field).toHaveValue('pasted-key')
+})
+
+test('a key typed just before leaving settings is not lost', async () => {
+  const view = renderApp('/settings')
+  await userEvent.type(await screen.findByLabelText(s.key), 'typed-key')
+  view.unmount()
+  await waitFor(async () => expect((await getSettings()).serverKey).toBe('typed-key'))
+})
+
+test('an address is saved on Enter and on leaving settings, never half-typed', async () => {
+  await withKey()
+  const view = renderApp('/settings')
+  const url = await screen.findByLabelText(s.url)
+  await waitFor(() => expect(check).toHaveBeenCalled())
+  check.mockClear()
+  await userEvent.clear(url)
+  await userEvent.type(url, 'https://other.example:9')
+  // Long enough for a save-as-you-type to have fired, had there been one.
+  await new Promise((done) => setTimeout(done, 900))
+  expect((await getSettings()).serverUrl).toBeUndefined()
+  // The key must not travel to an address that is only half there.
+  expect(check).not.toHaveBeenCalled()
+  await userEvent.keyboard('{Enter}')
+  await waitFor(async () => expect((await getSettings()).serverUrl).toBe('https://other.example:9'))
+  await userEvent.clear(url)
+  await userEvent.type(url, 'https://third.example:9')
+  view.unmount()
+  await waitFor(async () => expect((await getSettings()).serverUrl).toBe('https://third.example:9'))
+})
+
+test('an address that is not https gets a hint; one typed without a scheme gets https', async () => {
+  await withKey()
+  renderApp('/settings')
+  const url = await screen.findByLabelText(s.url)
+  expect(screen.queryByText(s.httpsOnly)).not.toBeInTheDocument()
+  await userEvent.clear(url)
+  await userEvent.type(url, 'http://192.168.1.5:8787{Enter}')
+  expect(await screen.findByText(s.httpsOnly)).toBeInTheDocument()
+  await userEvent.clear(url)
+  await userEvent.type(url, 'pc.example:8787{Enter}')
+  await waitFor(() => expect(url).toHaveValue('https://pc.example:8787'))
+  expect(screen.queryByText(s.httpsOnly)).not.toBeInTheDocument()
+})
+
+test('opening a screen asks the server once, and so does coming back to the front', async () => {
+  await withKey()
+  renderApp('/settings')
+  expect(await screen.findByText(s.status.on)).toBeInTheDocument()
+  await new Promise((done) => setTimeout(done, 100))
+  expect(check).toHaveBeenCalledTimes(1)
+  document.dispatchEvent(new Event('visibilitychange'))
+  await new Promise((done) => setTimeout(done, 100))
+  expect(check).toHaveBeenCalledTimes(2)
+})
+
+test('a wardrobe left by the version that cut out on the phone opens, and its waiting things are done', async () => {
+  // What that version kept: its own settings fields, and things it had not finished.
+  await patchSettings({ serverKey: 'k', bgRemoval: true, bgModelConsent: true, cutoutDeaths: 2, bgAutoDisabled: true } as never)
+  const a = await thing()
+  const b = await thing()
+  await setCutoutStatus(a.id, 'pending')
+  await setCutoutStatus(b.id, 'none')
+  renderApp('/settings')
+  expect(await screen.findByText(s.status.on)).toBeInTheDocument()
+  expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+  await userEvent.click(await screen.findByRole('button', { name: new RegExp(s.all) }))
+  expect(await screen.findByText(s.finished(2, 0))).toBeInTheDocument()
+  expect((await getItem(a.id))?.cutoutStatus).toBe('done')
+  expect((await getItem(b.id))?.cutoutStatus).toBe('done')
 })
 
 test('"cut out all" with the server off says so in plain words', async () => {
@@ -143,7 +297,7 @@ test('"cut out all" with the server off says so in plain words', async () => {
   send.mockRejectedValue(new CutoutError('offline'))
   renderApp('/settings')
   await userEvent.click(await screen.findByRole('button', { name: new RegExp(s.all) }))
-  expect(await screen.findByText(s.errors.offline)).toBeInTheDocument()
+  expect(await screen.findByText(`${s.errors.offline} ${s.ended(0)}`)).toBeInTheDocument()
 })
 
 test('"cut out all" counts the photos the server could not handle', async () => {
@@ -276,6 +430,19 @@ test('with the server off, a new thing is saved with its photo and waits', async
   expect(send).not.toHaveBeenCalled()
   expect(item.cutoutStatus).toBe('pending')
   expect(bytesOf((await getPhotos(item.id))?.photo)).toEqual([1, 1, 1])
+})
+
+test('a server that came up since the last check is found when the thing is saved', async () => {
+  await withKey()
+  check.mockResolvedValue('off')
+  await addThing()
+  expect(await screen.findByText(s.status.off)).toBeInTheDocument()
+  // The PC was switched on a moment ago; the screen has not asked again yet.
+  check.mockResolvedValue('on')
+  await save()
+  const item = await savedThing()
+  await waitFor(async () => expect((await getItem(item.id))?.cutoutStatus).toBe('done'))
+  expect(send).toHaveBeenCalledTimes(1)
 })
 
 test('a cut-out that fails after saving tells the user and loses nothing', async () => {

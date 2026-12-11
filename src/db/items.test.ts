@@ -112,7 +112,7 @@ test('getThumb prefers the cut-out', async () => {
   expect(bytesOf(await getThumb(item.id))).toEqual([2, 2, 2])
 })
 
-test('listWithoutCutout returns the active things that have no cut-out, oldest first', async () => {
+test('listWithoutCutout returns the active things that wait for a cut-out, oldest first, without the refused ones', async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(1000)
   const first = await addItem({ typeId: 'a' }, img(1), img(2))
@@ -122,9 +122,11 @@ test('listWithoutCutout returns the active things that have no cut-out, oldest f
   const third = await addItem({ typeId: 'c' }, img(1), img(2))
   vi.useRealTimers()
   const fourth = await addItem({ typeId: 'd' }, img(1), img(2))
-  await setCutoutStatus(second.id, 'failed')
+  const fifth = await addItem({ typeId: 'e' }, img(1), img(2))
+  await setCutoutStatus(second.id, 'none')
   await setCutout(third.id, img(3), img(4))
   await discardItem(fourth.id)
+  await setCutoutStatus(fifth.id, 'failed')
   expect((await listWithoutCutout()).map((i) => i.id)).toEqual([first.id, second.id])
 })
 

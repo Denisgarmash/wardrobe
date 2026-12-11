@@ -24,6 +24,9 @@ export class WardrobeDb extends Dexie {
       settings: 'key',
     })
     this.version(2).stores({ importPhotos: 'itemId' })
+    // Until here "failed" meant the phone gave up cutting out on its own. From here on it means the server
+    // could not handle the photo, so the old marks are cleared and those things wait for the server.
+    this.version(3).upgrade((tx) => tx.table('items').where('cutoutStatus').equals('failed').modify({ cutoutStatus: 'pending' }))
   }
 }
 

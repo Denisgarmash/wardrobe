@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { img } from '../test/db'
-import { checkServer, cutOut, CutoutError, DEFAULT_SERVER_URL, serverBase } from './client'
+import { checkServer, cutOut, usableAddress, CutoutError, DEFAULT_SERVER_URL, serverBase } from './client'
 
 const fetchMock = vi.fn<typeof fetch>()
 
@@ -122,6 +122,58 @@ test('an answer that is not a picture counts as a server failure', async () => {
 
 test('without a key or with a bad address nothing is sent', async () => {
   expect(await codeOf(cutOut('https://pc.example:1', '', img(1)))).toBe('key')
-  expect(await codeOf(cutOut('nonsense', 'k', img(1)))).toBe('offline')
+  expect(await codeOf(cutOut('not an address', 'k', img(1)))).toBe('offline')
+  expect(await codeOf(cutOut('http://192.168.1.5:8787', 'k', img(1)))).toBe('offline')
   expect(fetchMock).not.toHaveBeenCalled()
+})
+
+test('an address typed without https:// gets it; plain http is not usable', () => {
+  expect(serverBase('pc.example:1')).toBe('https://pc.example:1')
+  expect(serverBase(' pc.example:1/ ')).toBe('https://pc.example:1')
+  expect(serverBase('http://192.168.1.5:8787')).toBe('http://192.168.1.5:8787')
+  expect(usableAddress('https://pc.example:1')).toBe(true)
+  expect(usableAddress('http://192.168.1.5:8787')).toBe(false)
+  expect(usableAddress('http://localhost:8787')).toBe(true)
+  expect(usableAddress('https://not an address')).toBe(false)
+})
+
+test('a key with letters a request cannot carry is a wrong key, not a dead server', async () => {
+  expect(await checkServer('https://pc.example:1', 'ключ')).toBe('key')
+  expect(await codeOf(cutOut('https://pc.example:1', 'ключ', img(1)))).toBe('key')
+  expect(await codeOf(cutOut('https://pc.example:1', 'two words', img(1)))).toBe('key')
+  expect(fetchMock).not.toHaveBeenCalled()
+})
+
+/** A request that never answers, and fails the way fetch does when its signal fires. */
+function hanging() {
+  fetchMock.mockImplementation(
+    (_url, init) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+      }),
+  )
+}
+
+test('a cut-out can be called off while the server is silent', async () => {
+  hanging()
+  const stop = new AbortController()
+  const run = codeOf(cutOut('https://pc.example:1', 'k', img(1), stop.signal))
+  await Promise.resolve()
+  stop.abort()
+  expect(await run).toBe('stopped')
+})
+
+test('a cut-out called off before it starts sends nothing', async () => {
+  const stop = new AbortController()
+  stop.abort()
+  expect(await codeOf(cutOut('https://pc.example:1', 'k', img(1), stop.signal))).toBe('stopped')
+  expect(fetchMock).not.toHaveBeenCalled()
+})
+
+test('a server that answers the check but then takes over two minutes is a server failure, not "off"', async () => {
+  vi.useFakeTimers()
+  hanging()
+  const run = codeOf(cutOut('https://pc.example:1', 'k', img(1)))
+  await vi.advanceTimersByTimeAsync(2 * 60 * 1000 + 100)
+  expect(await run).toBe('server')
 })
