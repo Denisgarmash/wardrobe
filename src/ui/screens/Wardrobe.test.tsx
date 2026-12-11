@@ -10,7 +10,7 @@ import { renderApp } from '../../test/render'
 
 beforeEach(async () => {
   await resetDb()
-  await patchSettings({ kind: 'men', bgRemoval: false })
+  await patchSettings({ kind: 'men' })
 })
 
 const tiles = () => screen.queryAllByRole('link', { name: /,/ })

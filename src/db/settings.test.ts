@@ -8,8 +8,6 @@ test('getSettings returns defaults on a fresh database', async () => {
   expect(await getSettings()).toEqual(DEFAULT_SETTINGS)
   expect(DEFAULT_SETTINGS).toMatchObject({
     theme: 'auto',
-    bgRemoval: true,
-    bgModelConsent: false,
     recentTypeIds: [],
   })
 })
@@ -17,7 +15,7 @@ test('getSettings returns defaults on a fresh database', async () => {
 test('patchSettings merges', async () => {
   await patchSettings({ kind: 'men' })
   await patchSettings({ theme: 'dark' })
-  expect(await getSettings()).toMatchObject({ kind: 'men', theme: 'dark', bgRemoval: true })
+  expect(await getSettings()).toMatchObject({ kind: 'men', theme: 'dark' })
 })
 
 test('touchChange sets lastChangeAt to now', async () => {

@@ -5,6 +5,7 @@ import { patchSettings } from '../../db/settings'
 import type { ThemeChoice, WardrobeKind } from '../../domain/types'
 import { things, uk } from '../../i18n/uk'
 import { BackupRows } from '../components/BackupRows'
+import { ServerRows } from '../components/ServerRows'
 import { SubScreen } from '../components/SubScreen'
 import { formatBytes } from '../formatBytes'
 import { useCustomTypes, useItems, usePlaces, useSettings } from '../hooks'
@@ -98,20 +99,7 @@ export function Settings() {
         </span>
         <span className="arr">›</span>
       </Link>
-      <div className="set">
-        <span>
-          {uk.settings.bg}
-          <small>{uk.settings.bgHint}</small>
-        </span>
-        <button
-          type="button"
-          className="switch"
-          role="switch"
-          aria-checked={settings.bgRemoval}
-          aria-label={uk.settings.bg}
-          onClick={() => void patchSettings({ bgRemoval: !settings.bgRemoval, bgAutoDisabled: undefined, cutoutDeaths: 0 })}
-        />
-      </div>
+      <ServerRows settings={settings} active={active} />
       <Link className="set" to="/discarded">
         <span>
           {uk.settings.discarded}

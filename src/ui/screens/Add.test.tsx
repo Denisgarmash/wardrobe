@@ -24,7 +24,7 @@ function bluePixels(): ImageData {
 
 beforeEach(async () => {
   await resetDb()
-  await patchSettings({ kind: 'men', bgRemoval: false })
+  await patchSettings({ kind: 'men' })
   vi.mocked(compressPhoto).mockResolvedValue({ photo: img(1), thumb: img(2), pixels: bluePixels() })
 })
 

@@ -138,7 +138,6 @@ async function runImport(file: Blob, onProgress?: (done: number, total: number) 
           ...current,
           kind: data.settings.kind ?? current.kind,
           theme: data.settings.theme ?? current.theme,
-          bgRemoval: data.settings.bgRemoval ?? current.bgRemoval,
           recentTypeIds: [],
           lastPlaceId: undefined,
           lastExportAt: manifest.exportedAt,

@@ -82,7 +82,7 @@ export async function exportWardrobe(onProgress?: (done: number, total: number) 
     items,
     places,
     customTypes,
-    settings: { kind: settings.kind, theme: settings.theme, bgRemoval: settings.bgRemoval },
+    settings: { kind: settings.kind, theme: settings.theme },
     photoMimes,
   }
   add(MANIFEST_PATH, strToU8(JSON.stringify(manifest)))

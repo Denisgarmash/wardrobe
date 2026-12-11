@@ -3,8 +3,6 @@ import { db, write } from './db'
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'auto',
-  bgRemoval: true,
-  bgModelConsent: false,
   recentTypeIds: [],
 }
 

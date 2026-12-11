@@ -6,10 +6,14 @@
  */
 export async function createRemover() {
   const { removeBackground } = await import('@imgly/background-removal-node')
+  // The model files lie beside the library. Left alone, the library looks for them from the folder the
+  // server was started in, which is wrong as soon as it is started from anywhere else.
+  const publicPath = new URL('./', import.meta.resolve('@imgly/background-removal-node')).href
   return {
     async remove(bytes, mime) {
       // "medium" is the best model the package ships with.
       const result = await removeBackground(new Blob([bytes], { type: mime }), {
+        publicPath,
         model: 'medium',
         output: { format: 'image/png' },
       })

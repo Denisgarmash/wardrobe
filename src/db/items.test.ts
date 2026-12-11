@@ -9,7 +9,7 @@ import {
   getPhotos,
   getThumb,
   listItems,
-  listPendingCutouts,
+  listWithoutCutout,
   restoreItem,
   setCutout,
   setCutoutStatus,
@@ -43,12 +43,12 @@ test('addItem keeps the optional fields it is given', async () => {
   })
 })
 
-test('addItem sets cutoutStatus from settings', async () => {
-  const withBg = await addItem({ typeId: 'jeans' }, img(1), img(2))
-  expect(withBg.cutoutStatus).toBe('pending')
-  await patchSettings({ bgRemoval: false })
-  const withoutBg = await addItem({ typeId: 'jeans' }, img(1), img(2))
-  expect(withoutBg.cutoutStatus).toBe('none')
+test('a new thing waits for a cut-out only when there is a server to ask', async () => {
+  const withoutServer = await addItem({ typeId: 'jeans' }, img(1), img(2))
+  expect(withoutServer.cutoutStatus).toBe('none')
+  await patchSettings({ serverKey: 'k' })
+  const withServer = await addItem({ typeId: 'jeans' }, img(1), img(2))
+  expect(withServer.cutoutStatus).toBe('pending')
 })
 
 test('addItem remembers recents, place, purpose', async () => {
@@ -112,7 +112,7 @@ test('getThumb prefers the cut-out', async () => {
   expect(bytesOf(await getThumb(item.id))).toEqual([2, 2, 2])
 })
 
-test('listPendingCutouts returns pending things oldest first', async () => {
+test('listWithoutCutout returns the active things that have no cut-out, oldest first', async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(1000)
   const first = await addItem({ typeId: 'a' }, img(1), img(2))
@@ -121,8 +121,11 @@ test('listPendingCutouts returns pending things oldest first', async () => {
   vi.setSystemTime(3000)
   const third = await addItem({ typeId: 'c' }, img(1), img(2))
   vi.useRealTimers()
+  const fourth = await addItem({ typeId: 'd' }, img(1), img(2))
   await setCutoutStatus(second.id, 'failed')
-  expect((await listPendingCutouts()).map((i) => i.id)).toEqual([first.id, third.id])
+  await setCutout(third.id, img(3), img(4))
+  await discardItem(fourth.id)
+  expect((await listWithoutCutout()).map((i) => i.id)).toEqual([first.id, second.id])
 })
 
 test('setCutout on a thing deleted meanwhile does nothing', async () => {

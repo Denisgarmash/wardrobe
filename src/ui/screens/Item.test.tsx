@@ -10,7 +10,7 @@ import { renderApp } from '../../test/render'
 
 beforeEach(async () => {
   await resetDb()
-  await patchSettings({ kind: 'men', bgRemoval: false })
+  await patchSettings({ kind: 'men' })
 })
 
 test('shows only filled fields', async () => {
@@ -73,21 +73,4 @@ test('unknown id shows not found', async () => {
   renderApp('/item/nope')
   expect(await screen.findByText(uk.item.notFound)).toBeInTheDocument()
   expect(screen.getByRole('link', { name: uk.item.home })).toBeInTheDocument()
-})
-
-test('a thing without a cut-out offers to make one', async () => {
-  const item = await addItem({ typeId: 'jeans' }, img(1), img(2))
-  await patchSettings({ bgRemoval: true, bgModelConsent: true })
-  renderApp(`/item/${item.id}`)
-  await userEvent.click(await screen.findByRole('button', { name: uk.item.makeCutout }))
-  await waitFor(async () => expect((await getItem(item.id))?.cutoutStatus).toBe('pending'))
-  expect(await screen.findByText(uk.item.cutoutPending)).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: uk.item.makeCutout })).not.toBeInTheDocument()
-})
-
-test('no cut-out offer while removal is switched off', async () => {
-  const item = await addItem({ typeId: 'jeans' }, img(1), img(2))
-  renderApp(`/item/${item.id}`)
-  await screen.findByRole('button', { name: uk.item.discard })
-  expect(screen.queryByRole('button', { name: uk.item.makeCutout })).not.toBeInTheDocument()
 })

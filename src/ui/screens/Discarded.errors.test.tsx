@@ -14,7 +14,7 @@ vi.mock('../../db/items', async (original) => {
 
 beforeEach(async () => {
   await resetDb()
-  await patchSettings({ kind: 'men', bgRemoval: false })
+  await patchSettings({ kind: 'men' })
   const item = await addItem({ typeId: 'jeans' }, img(1), img(2))
   await discardItem(item.id)
 })

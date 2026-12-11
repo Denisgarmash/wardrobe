@@ -11,10 +11,10 @@
     "typecheck": "tsc -b",
     "lint": "oxlint",
     "test": "vitest run",
+    "test:server": "node --test \"server/test/*.test.js\"",
     "e2e": "playwright test"
   },
   "dependencies": {
-    "@imgly/background-removal": "^1.7.0",
     "dexie": "^4.4.7",
     "dexie-react-hooks": "^4.4.0",
     "fflate": "^0.8.4",

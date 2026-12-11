@@ -2,6 +2,9 @@ import { Loading } from '../components/Loading'
 import { useRef, useState, type ChangeEvent } from 'react'
 import { Link } from 'react-router'
 import { StorageFullError } from '../../db/db'
+import { useServerStatus } from '../../cutout/hooks'
+import { cutoutMessage } from '../../cutout/message'
+import { cutOutItem } from '../../cutout/work'
 import { addItem } from '../../db/items'
 import type { ColourId, StoredImage } from '../../domain/types'
 import { uk } from '../../i18n/uk'
@@ -9,6 +12,7 @@ import { suggestColour } from '../../media/colour'
 import { compressPhoto, PhotoDecodeError } from '../../media/compress'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { ItemForm } from '../components/ItemForm'
+import { ServerStatus } from '../components/ServerStatus'
 import { TypePicker } from '../components/TypePicker'
 import { usePlaces, useSettings } from '../hooks'
 import { EMPTY_FORM, toNewItem, type ItemFormValue } from '../itemForm'
@@ -23,6 +27,7 @@ export function Add() {
   const toast = useToast()
   const settings = useSettings()
   const places = usePlaces()
+  const serverStatus = useServerStatus()
   const [picked, setPicked] = useState<{ photo: StoredImage; thumb: StoredImage } | null>(null)
   const [busy, setBusy] = useState(false)
   const [form, setForm] = useState<ItemFormValue>(EMPTY_FORM)
@@ -66,7 +71,9 @@ export function Add() {
     if (!picked) return
     setBusy(true)
     try {
-      await addItem(toNewItem(await resolveDrafts(form)), picked.photo, picked.thumb)
+      const item = await addItem(toNewItem(await resolveDrafts(form)), picked.photo, picked.thumb)
+      // The thing is saved. With the server in reach its cut-out follows on its own; otherwise it waits.
+      if (serverStatus === 'on') cutOutItem(item.id).catch((e: unknown) => toast.show(cutoutMessage(e)))
     } catch (err) {
       // The form and the photo stay as they are, so nothing the user did is lost.
       toast.show(err instanceof StorageFullError ? uk.errors.storageFull : uk.errors.generic)
@@ -139,6 +146,7 @@ export function Add() {
               {uk.add.retake}
             </button>
           </div>
+          {serverStatus !== 'unset' && <ServerStatus status={serverStatus} />}
           <TypePicker
             value={form.typeId}
             onChange={(typeId) => setForm((f) => ({ ...f, typeId, typeDraft: undefined }))}

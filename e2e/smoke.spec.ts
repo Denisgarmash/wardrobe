@@ -154,7 +154,6 @@ async function storedSizes(page: Page, photo: string) {
   await page.locator('#add-gallery').setInputFiles(photo)
   await page.getByRole('button', { name: 'Джинси', exact: true }).click()
   await page.getByRole('button', { name: 'Зберегти', exact: true }).click()
-  await page.getByRole('button', { name: 'Без вирізання' }).click()
   await expect(page.locator('.tile img')).toHaveCount(1)
 
   return page.evaluate(
@@ -191,7 +190,7 @@ test('a photo taken with the phone upright is stored upright', async ({ page }) 
 
 test('the service worker controls the page on the first visit', async ({ page }) => {
   await start(page)
-  // What is downloaded in the first session (the background-removal model) must go through the cache.
+  // So the app opens offline straight after the first visit.
   await expect
     .poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null), { timeout: 15_000 })
     .toBe(true)

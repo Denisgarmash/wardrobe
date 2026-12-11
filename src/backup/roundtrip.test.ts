@@ -13,7 +13,7 @@ import { BackupImportError, clearImportLeftovers, importWardrobe, readBackupSumm
 
 beforeEach(async () => {
   await resetDb()
-  await patchSettings({ kind: 'men', theme: 'dark', bgRemoval: false })
+  await patchSettings({ kind: 'men', theme: 'dark' })
 })
 
 async function seed() {
@@ -64,7 +64,7 @@ test('export then import into an empty database restores everything', async () =
   const ownPhotos = await getPhotos(own.id)
   expect(ownPhotos?.photo.mime).toBe('image/jpeg')
   expect(ownPhotos?.cutout).toBeUndefined()
-  expect(await getSettings()).toMatchObject({ kind: 'men', theme: 'dark', bgRemoval: false })
+  expect(await getSettings()).toMatchObject({ kind: 'men', theme: 'dark' })
   expect(await db.importPhotos.count()).toBe(0)
 })
 

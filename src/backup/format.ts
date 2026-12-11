@@ -20,7 +20,8 @@ export interface BackupData {
   items: Item[]
   places: Place[]
   customTypes: CustomType[]
-  settings: Pick<Settings, 'kind' | 'theme' | 'bgRemoval'>
+  /** `bgRemoval` was written by older versions of the app; it is accepted and ignored. */
+  settings: Pick<Settings, 'kind' | 'theme'> & { bgRemoval?: boolean }
   /** The mime type of every image in the file, by thing. */
   photoMimes: Record<string, Partial<Record<PhotoKind, string>>>
 }

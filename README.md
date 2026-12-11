@@ -11,7 +11,7 @@ Everything is stored on your device, in the browser's own database. There is no 
 - Search and filter the grid by type, season, colour, place and purpose.
 - Add your own types and places.
 - Throw a thing away, and restore it from the archive.
-- Cut the background out of photos on the device. The model (about 40 MB) is downloaded once, after you agree.
+- Cut the background out of photos with a small server on your own PC at home (see `server/README.md`, in Ukrainian). Without the server the app works the same, the photos just keep their background.
 - Export the whole wardrobe to one zip file and import it on another device. Import replaces the current wardrobe.
 - Light and dark themes.
 
@@ -42,7 +42,8 @@ A push to `main` runs the checks, builds the app and publishes it to GitHub Page
 - `src/domain` holds the types, the catalogue of clothes and the filter logic.
 - `src/db` holds storage: IndexedDB through Dexie.
 - `src/media` compresses photos and suggests a colour.
-- `src/bg` removes backgrounds, in a web worker.
+- `src/cutout` talks to the cut-out server: its status and sending photos to it.
+- `server` is the cut-out server for a home PC (Node).
 - `src/backup` exports and imports.
 - `src/ui` holds the screens and components.
 - `src/i18n/uk.ts` holds every text the user sees.
@@ -50,4 +51,4 @@ A push to `main` runs the checks, builds the app and publishes it to GitHub Page
 
 ## Licence
 
-AGPL-3.0-or-later. Background removal uses [@imgly/background-removal](https://github.com/imgly/background-removal-js), which is under the same licence.
+AGPL-3.0-or-later. The cut-out server uses [@imgly/background-removal-node](https://github.com/imgly/background-removal-js), which is under the same licence.

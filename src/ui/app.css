@@ -614,3 +614,47 @@ label:has(input.vh:focus-visible) {
     opacity: 0.7;
   }
 }
+
+/* The cut-out server: a dot and a few words about whether it is reachable. */
+.server-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.server-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.server-status.on .server-dot {
+  background: #2e9d57;
+}
+
+.server-status.off .server-dot,
+.server-status.key .server-dot {
+  background: var(--danger);
+}
+
+.server {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 12px;
+}
+
+.server > .set:last-child {
+  border-bottom: 0;
+  padding-bottom: 2px;
+}
+
+.btn.small {
+  width: auto;
+  margin: 0;
+  padding: 7px 14px;
+  font-size: 13px;
+}

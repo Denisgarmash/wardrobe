@@ -13,7 +13,7 @@ import { formatBytes } from '../formatBytes'
 
 beforeEach(async () => {
   await resetDb()
-  await patchSettings({ kind: 'women', bgRemoval: false })
+  await patchSettings({ kind: 'women' })
 })
 
 test('formatBytes', () => {

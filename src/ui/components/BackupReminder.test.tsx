@@ -12,7 +12,7 @@ const DAY = 24 * 60 * 60 * 1000
 
 beforeEach(async () => {
   await resetDb()
-  await patchSettings({ kind: 'men', bgRemoval: false })
+  await patchSettings({ kind: 'men' })
   // jsdom cannot follow a download link; the click itself is all the app does.
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
 })

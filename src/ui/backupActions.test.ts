@@ -28,7 +28,7 @@ function offeredAction(): ToastAction {
 
 beforeEach(async () => {
   await resetDb()
-  await patchSettings({ kind: 'men', bgRemoval: false })
+  await patchSettings({ kind: 'men' })
   await addItem({ typeId: 'jeans' }, img(1), img(2))
   toast.show.mockClear()
 })

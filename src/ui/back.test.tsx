@@ -9,7 +9,7 @@ import { AppRoutes } from './App'
 
 beforeEach(async () => {
   await resetDb()
-  await patchSettings({ kind: 'men', bgRemoval: false })
+  await patchSettings({ kind: 'men' })
 })
 
 test('the back arrows undo the way in, so the phone’s back button leaves the app from the wardrobe', async () => {

@@ -47,7 +47,7 @@ export interface Item {
   state: 'active' | 'discarded'
   discardedAt?: number
   cutoutStatus: CutoutStatus
-  /** How many times making the cut-out has failed. */
+  /** Written by older versions of the app. Not used any more. */
   cutoutAttempts?: number
   showOriginal: boolean
   createdAt: number
@@ -78,18 +78,16 @@ export interface CustomType {
 export interface Settings {
   kind?: WardrobeKind
   theme: ThemeChoice
-  bgRemoval: boolean
-  bgModelConsent: boolean
+  /** The address of the cut-out server. Not set means the default one. */
+  serverUrl?: string
+  /** The key the cut-out server asks for. Not set means there is no server to use. */
+  serverKey?: string
   recentTypeIds: string[]
   lastPlaceId?: string
   lastPurpose?: Purpose
   lastChangeAt?: number
   /** When the first change since the last backup was made. Not set when everything is backed up. */
   unsavedSince?: number
-  /** How many times in a row the app died during a cut-out. */
-  cutoutDeaths?: number
-  /** Removal was switched off by the app because the device could not cope; shown to the user once. */
-  bgAutoDisabled?: boolean
   lastExportAt?: number
   reminderDismissedAt?: number
 }

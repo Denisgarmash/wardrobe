@@ -2,9 +2,8 @@ import { Loading } from './components/Loading'
 import { useEffect } from 'react'
 import { HashRouter, Navigate, Route, Routes } from 'react-router'
 import { useSettings } from './hooks'
-import { useCutoutQueue } from './useCutoutQueue'
+import { useServerStatusAtStart } from '../cutout/hooks'
 import { ErrorBoundary } from './components/ErrorBoundary'
-import { ModelConsent } from './components/ModelConsent'
 import { ToastProvider } from './components/Toast'
 import { Add } from './screens/Add'
 import { CustomTypes } from './screens/CustomTypes'
@@ -19,7 +18,7 @@ import { WardrobeStateProvider } from './WardrobeStateProvider'
 
 export function AppRoutes() {
   const settings = useSettings()
-  useCutoutQueue()
+  useServerStatusAtStart()
 
   const theme = settings?.theme
   useEffect(() => {
@@ -43,7 +42,6 @@ export function AppRoutes() {
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
     </WardrobeStateProvider>
-    <ModelConsent />
     </ToastProvider>
   )
 }

@@ -34,10 +34,6 @@ export async function addThing(page: Page, { type, place, comment }: Thing) {
     if (comment) await page.getByLabel('Коментар').fill(comment)
   }
   await page.getByRole('button', { name: 'Зберегти', exact: true }).click()
-  // The first save asks about downloading the background-removal model; the tests do without it.
-  const notNow = page.getByRole('button', { name: 'Без вирізання' })
-  await Promise.race([notNow.waitFor(), page.waitForTimeout(1500)]).catch(() => {})
-  if (await notNow.isVisible()) await notNow.click()
   await expect(page.getByRole('heading', { name: 'Гардероб' })).toBeVisible()
 }
 /** The same 4000×3000 picture with a camera note that it must be turned upright (EXIF orientation 6). */

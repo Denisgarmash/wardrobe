@@ -23,7 +23,8 @@ export function addItem(input: NewItem, photo: StoredImage, thumb: StoredImage):
         id: crypto.randomUUID(),
         seasons: input.seasons ?? [],
         state: 'active',
-        cutoutStatus: settings.bgRemoval ? 'pending' : 'none',
+        // With a server to ask, the thing waits for its cut-out. Without one there is nothing to wait for.
+        cutoutStatus: settings.serverKey ? 'pending' : 'none',
         showOriginal: false,
         createdAt: now,
         updatedAt: now,
@@ -114,43 +115,8 @@ export async function setCutoutStatus(itemId: string, status: CutoutStatus): Pro
   await db.items.update(itemId, { cutoutStatus: status })
 }
 
-/** Oldest first. */
-export async function listPendingCutouts(): Promise<Item[]> {
-  const items = await db.items.where('cutoutStatus').equals('pending').toArray()
-  return items.sort((a, b) => a.createdAt - b.createdAt)
-}
-
-export function countPendingCutouts(): Promise<number> {
-  return db.items.where('cutoutStatus').equals('pending').count()
-}
-
-/** Gives up on the cut-outs that are waiting: those things keep their original photo. */
-export async function clearPendingCutouts(): Promise<void> {
-  await db.items.where('cutoutStatus').equals('pending').modify({ cutoutStatus: 'none' })
-}
-
-export const MAX_CUTOUT_ATTEMPTS = 3
-
-/**
- * Counts a failed cut-out against the things themselves. Only for failures that look like the photo
- * fault: when everything fails (no network, no model) the attempts are not counted.
- */
-export async function countCutoutAttempts(itemIds: string[]): Promise<void> {
-  await db.items.where('id').anyOf(itemIds).modify((item) => {
-    item.cutoutAttempts = (item.cutoutAttempts ?? 0) + 1
-  })
-}
-
-/** Puts failed cut-outs back in line for one more try, except those that have failed too often. */
-export async function retryFailedCutouts(): Promise<void> {
-  await db.items
-    .where('cutoutStatus')
-    .equals('failed')
-    .filter((item) => (item.cutoutAttempts ?? 0) < MAX_CUTOUT_ATTEMPTS)
-    .modify({ cutoutStatus: 'pending' })
-}
-
-/** Puts one thing in line for a cut-out, with a clean record: for a request made by hand. */
-export async function requestCutout(itemId: string): Promise<void> {
-  await write(() => db.items.update(itemId, { cutoutStatus: 'pending', cutoutAttempts: 0 }))
+/** The active things that have no cut-out yet, oldest first. */
+export async function listWithoutCutout(): Promise<Item[]> {
+  const items = await db.items.where('state').equals('active').toArray()
+  return items.filter((item) => item.cutoutStatus !== 'done').sort((a, b) => a.createdAt - b.createdAt)
 }

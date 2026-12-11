@@ -3,16 +3,19 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { StorageFullError } from '../../db/db'
-import { discardItem, getItem, getPhotos, requestCutout, restoreItem, updateItem } from '../../db/items'
+import { discardItem, getItem, getPhotos, restoreItem, updateItem } from '../../db/items'
 import { COLOURS } from '../../domain/catalog'
 import type { Item as Thing } from '../../domain/types'
 import { uk } from '../../i18n/uk'
-import { requestCutoutRetry } from '../../bg/signal'
+import { useCutoutWork, useServerStatus } from '../../cutout/hooks'
+import { cutoutMessage } from '../../cutout/message'
+import { cutOutItem } from '../../cutout/work'
 import { attempt } from '../attempt'
 import { BackLink } from '../components/BackLink'
 import { ItemForm } from '../components/ItemForm'
+import { ServerStatus } from '../components/ServerStatus'
 import { TypePicker } from '../components/TypePicker'
-import { usePlaces, useSettings } from '../hooks'
+import { usePlaces } from '../hooks'
 import { formFromItem, toNewItem, type ItemFormValue } from '../itemForm'
 import { resolveDrafts } from '../resolveDrafts'
 import { useToast } from '../toast'
@@ -33,7 +36,8 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 export function Item() {
   const { id = '' } = useParams()
   const toast = useToast()
-  const settings = useSettings()
+  const serverStatus = useServerStatus()
+  const { busy } = useCutoutWork()
   const { typeName } = useTypeNames()
   const places = usePlaces()
   // `null` means "looked and found nothing"; `undefined` means "still loading".
@@ -74,13 +78,15 @@ export function Item() {
     }
   }
 
-  async function makeCutout(thing: Thing) {
-    if (await attempt(toast, () => requestCutout(thing.id))) requestCutoutRetry()
+  function makeCutout(thing: Thing) {
+    // A failure leaves the photo as it was; the user is told why.
+    cutOutItem(thing.id).catch((e: unknown) => toast.show(cutoutMessage(e)))
   }
 
-  const removalOn = Boolean(settings?.bgRemoval)
-  const canMakeCutout = removalOn && !hasCutout && (item.cutoutStatus === 'none' || item.cutoutStatus === 'failed')
-  const waitingForCutout = removalOn && !hasCutout && item.cutoutStatus === 'pending'
+  // Without a key there is no server to ask, so nothing about cut-outs is offered.
+  const serverSet = serverStatus !== 'unset' && serverStatus !== 'unknown'
+  const cuttingOut = busy.has(item.id)
+  const canMakeCutout = serverSet && !hasCutout && !cuttingOut
 
   const place = places?.find((p) => p.id === item.placeId)
   const colour = COLOURS.find((c) => c.id === item.colour)
@@ -150,11 +156,14 @@ export function Item() {
           {item.comment && <div className="note">{item.comment}</div>}
 
           {canMakeCutout && (
-            <button type="button" className="btn sec" onClick={() => void makeCutout(item)}>
-              {uk.item.makeCutout}
-            </button>
+            <>
+              <button type="button" className="btn sec" onClick={() => makeCutout(item)}>
+                {uk.item.makeCutout}
+              </button>
+              <ServerStatus status={serverStatus} />
+            </>
           )}
-          {waitingForCutout && <p className="muted">{uk.item.cutoutPending}</p>}
+          {cuttingOut && !hasCutout && <p className="muted">{uk.item.cutoutPending}</p>}
 
           {item.state === 'active' ? (
             <button type="button" className="btn del" onClick={() => void discard(item)}>

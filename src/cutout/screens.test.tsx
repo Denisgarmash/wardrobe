@@ -1,0 +1,317 @@
+import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, expect, test, vi } from 'vitest'
+import { addItem, getItem, getPhotos, listItems, setCutout } from '../db/items'
+import { getSettings, patchSettings } from '../db/settings'
+import type { StoredImage } from '../domain/types'
+import { things, uk } from '../i18n/uk'
+import { compressPhoto } from '../media/compress'
+import { bytesOf, img, resetDb } from '../test/db'
+import { renderApp } from '../test/render'
+import { checkServer, cutOut, CutoutError, DEFAULT_SERVER_URL } from './client'
+import { resetServerStatus } from './status'
+import { media, resetWork, whenWorkIdle } from './work'
+
+vi.mock('./client', async (original) => ({
+  ...(await original<typeof import('./client')>()),
+  checkServer: vi.fn(),
+  cutOut: vi.fn(),
+}))
+vi.mock('../media/compress', async (original) => ({
+  ...(await original<typeof import('../media/compress')>()),
+  compressPhoto: vi.fn(),
+}))
+
+const check = vi.mocked(checkServer)
+const send = vi.mocked(cutOut)
+const s = uk.server
+
+beforeEach(async () => {
+  await resetDb()
+  resetServerStatus()
+  resetWork()
+  check.mockReset().mockResolvedValue('on')
+  send.mockReset().mockResolvedValue(img(9, 'image/png'))
+  vi.spyOn(media, 'finish').mockImplementation(async (png: StoredImage) => ({
+    cutout: { bytes: png.bytes, mime: 'image/webp' },
+    thumb: img(77),
+  }))
+  const pixels = { data: new Uint8ClampedArray(64 * 64 * 4), width: 64, height: 64 } as ImageData
+  vi.mocked(compressPhoto).mockResolvedValue({ photo: img(1), thumb: img(2), pixels })
+  await patchSettings({ kind: 'men' })
+})
+
+const withKey = () => patchSettings({ serverKey: 'k' })
+const thing = () => addItem({ typeId: 'jeans' }, img(1), img(2))
+
+// ---- Settings
+
+test('settings show the server address and ask for the key', async () => {
+  renderApp('/settings')
+  expect(await screen.findByLabelText(s.url)).toHaveValue(DEFAULT_SERVER_URL)
+  expect(screen.getByLabelText(s.key)).toHaveValue('')
+  expect(screen.getByText(s.status.unset)).toBeInTheDocument()
+  expect(check).not.toHaveBeenCalled()
+})
+
+test('the old on-device switch is gone', async () => {
+  renderApp('/settings')
+  await screen.findByLabelText(s.key)
+  expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+})
+
+test('entering the key saves it and shows that the server is reachable', async () => {
+  renderApp('/settings')
+  await userEvent.type(await screen.findByLabelText(s.key), '  my-key ')
+  await userEvent.tab()
+  await waitFor(async () => expect((await getSettings()).serverKey).toBe('my-key'))
+  expect(await screen.findByText(s.status.on)).toBeInTheDocument()
+  expect(check).toHaveBeenLastCalledWith(undefined, 'my-key')
+})
+
+test('the status line says when the server does not answer or does not know the key', async () => {
+  await withKey()
+  check.mockResolvedValue('off')
+  const view = renderApp('/settings')
+  expect(await screen.findByText(s.status.off)).toBeInTheDocument()
+  view.unmount()
+  resetServerStatus()
+  check.mockResolvedValue('key')
+  renderApp('/settings')
+  expect(await screen.findByText(s.status.key)).toBeInTheDocument()
+})
+
+test('a changed address is saved and checked; an emptied one goes back to the default', async () => {
+  await withKey()
+  renderApp('/settings')
+  const url = await screen.findByLabelText(s.url)
+  await userEvent.clear(url)
+  await userEvent.type(url, 'https://other.example:9/')
+  await userEvent.tab()
+  await waitFor(async () => expect((await getSettings()).serverUrl).toBe('https://other.example:9'))
+  await waitFor(() => expect(check).toHaveBeenLastCalledWith('https://other.example:9', 'k'))
+  await userEvent.clear(url)
+  await userEvent.tab()
+  await waitFor(async () => expect((await getSettings()).serverUrl).toBeUndefined())
+  await waitFor(() => expect(url).toHaveValue(DEFAULT_SERVER_URL))
+})
+
+test('removing the key switches the server off for the app', async () => {
+  await withKey()
+  renderApp('/settings')
+  await userEvent.clear(await screen.findByLabelText(s.key))
+  await userEvent.tab()
+  await waitFor(async () => expect((await getSettings()).serverKey).toBeUndefined())
+  expect(await screen.findByText(s.status.unset)).toBeInTheDocument()
+})
+
+test('"cut out all" tells how many things have no cut-out, does them and reports', async () => {
+  await withKey()
+  const a = await thing()
+  const b = await thing()
+  const done = await thing()
+  await setCutout(done.id, img(5), img(6))
+  renderApp('/settings')
+  expect(await screen.findByText(s.allHint(things(2)))).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: new RegExp(s.all) }))
+  expect(await screen.findByText(s.finished(2, 0))).toBeInTheDocument()
+  expect((await getPhotos(a.id))?.cutout).toBeDefined()
+  expect((await getPhotos(b.id))?.cutout).toBeDefined()
+  expect(await screen.findByText(s.allNone)).toBeInTheDocument()
+})
+
+test('"cut out all" shows progress and can be stopped', async () => {
+  await withKey()
+  await thing()
+  await thing()
+  await thing()
+  let finish: (image: StoredImage) => void = () => {}
+  send.mockImplementation(() => new Promise((resolve) => (finish = resolve)))
+  renderApp('/settings')
+  await userEvent.click(await screen.findByRole('button', { name: new RegExp(s.all) }))
+  expect(await screen.findByText(s.progress(0, 3))).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: new RegExp(s.all) })).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: s.stop }))
+  finish(img(9, 'image/png'))
+  expect(await screen.findByText(s.stopped(1, 3))).toBeInTheDocument()
+  expect(send).toHaveBeenCalledTimes(1)
+})
+
+test('"cut out all" with the server off says so in plain words', async () => {
+  await withKey()
+  await thing()
+  send.mockRejectedValue(new CutoutError('offline'))
+  renderApp('/settings')
+  await userEvent.click(await screen.findByRole('button', { name: new RegExp(s.all) }))
+  expect(await screen.findByText(s.errors.offline)).toBeInTheDocument()
+})
+
+test('"cut out all" counts the photos the server could not handle', async () => {
+  await withKey()
+  await thing()
+  await thing()
+  send.mockRejectedValueOnce(new CutoutError('photo')).mockResolvedValueOnce(img(9, 'image/png'))
+  renderApp('/settings')
+  await userEvent.click(await screen.findByRole('button', { name: new RegExp(s.all) }))
+  expect(await screen.findByText(s.finished(1, 1))).toBeInTheDocument()
+})
+
+test('without a key there is no "cut out all"', async () => {
+  await thing()
+  renderApp('/settings')
+  await screen.findByLabelText(s.key)
+  expect(screen.queryByRole('button', { name: new RegExp(s.all) })).not.toBeInTheDocument()
+})
+
+// ---- Item
+
+test('a thing without a cut-out gets one from the server at a tap', async () => {
+  await withKey()
+  const item = await thing()
+  renderApp(`/item/${item.id}`)
+  expect(await screen.findByText(s.status.on)).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: uk.item.makeCutout }))
+  expect(await screen.findByRole('button', { name: uk.item.showOriginal })).toBeInTheDocument()
+  expect(bytesOf((await getPhotos(item.id))?.cutout)).toEqual([9, 9, 9])
+  expect(screen.queryByRole('button', { name: uk.item.makeCutout })).not.toBeInTheDocument()
+})
+
+test('while the cut-out is on its way the thing says so', async () => {
+  await withKey()
+  const item = await thing()
+  let finish: (image: StoredImage) => void = () => {}
+  send.mockImplementation(() => new Promise((resolve) => (finish = resolve)))
+  renderApp(`/item/${item.id}`)
+  await userEvent.click(await screen.findByRole('button', { name: uk.item.makeCutout }))
+  expect(await screen.findByText(uk.item.cutoutPending)).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: uk.item.makeCutout })).not.toBeInTheDocument()
+  await waitFor(() => expect(send).toHaveBeenCalled())
+  finish(img(9, 'image/png'))
+  await waitFor(() => expect(screen.queryByText(uk.item.cutoutPending)).not.toBeInTheDocument())
+})
+
+test.each([
+  ['offline', 'pending'],
+  ['key', 'pending'],
+  ['photo', 'failed'],
+  ['server', 'pending'],
+] as const)('a failed cut-out (%s) shows a plain message and keeps the original photo', async (code, status) => {
+  await withKey()
+  const item = await thing()
+  send.mockRejectedValue(new CutoutError(code))
+  renderApp(`/item/${item.id}`)
+  await userEvent.click(await screen.findByRole('button', { name: uk.item.makeCutout }))
+  expect(await screen.findByText(s.errors[code])).toBeInTheDocument()
+  expect((await getPhotos(item.id))?.cutout).toBeUndefined()
+  expect(bytesOf((await getPhotos(item.id))?.photo)).toEqual([1, 1, 1])
+  expect((await getItem(item.id))?.cutoutStatus).toBe(status)
+  expect(await screen.findByRole('button', { name: uk.item.makeCutout })).toBeInTheDocument()
+})
+
+test('the thing shows that the server does not answer', async () => {
+  await withKey()
+  check.mockResolvedValue('off')
+  const item = await thing()
+  renderApp(`/item/${item.id}`)
+  expect(await screen.findByText(s.status.off)).toBeInTheDocument()
+})
+
+test('without a key a thing offers no cut-out and shows no server status', async () => {
+  const item = await thing()
+  renderApp(`/item/${item.id}`)
+  await screen.findByRole('button', { name: uk.item.discard })
+  expect(screen.queryByRole('button', { name: uk.item.makeCutout })).not.toBeInTheDocument()
+  expect(screen.queryByText(s.status.unset)).not.toBeInTheDocument()
+  expect(check).not.toHaveBeenCalled()
+})
+
+test('a thing that has its cut-out shows no server status', async () => {
+  await withKey()
+  const item = await thing()
+  await setCutout(item.id, img(5), img(6))
+  renderApp(`/item/${item.id}`)
+  await screen.findByRole('button', { name: uk.item.showOriginal })
+  expect(screen.queryByText(s.status.on)).not.toBeInTheDocument()
+})
+
+// ---- Add
+
+async function addThing() {
+  renderApp('/add')
+  await userEvent.upload(await screen.findByLabelText(uk.add.gallery), new File(['x'], 'p.jpg', { type: 'image/jpeg' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Джинси' }))
+}
+const save = () => userEvent.click(screen.getByRole('button', { name: uk.add.save }))
+const savedThing = async () => {
+  await waitFor(async () => expect(await listItems('active')).toHaveLength(1))
+  return (await listItems('active'))[0]
+}
+
+test('with the server on, a new thing is saved at once and its cut-out follows', async () => {
+  await withKey()
+  let finish: (image: StoredImage) => void = () => {}
+  send.mockImplementation(() => new Promise((resolve) => (finish = resolve)))
+  await addThing()
+  expect(await screen.findByText(s.status.on)).toBeInTheDocument()
+  await save()
+  const item = await savedThing()
+  // Saved and back in the wardrobe before the server has answered.
+  expect(await screen.findByRole('heading', { name: uk.appName })).toBeInTheDocument()
+  expect((await getPhotos(item.id))?.cutout).toBeUndefined()
+  await waitFor(() => expect(send).toHaveBeenCalled())
+  finish(img(9, 'image/png'))
+  await waitFor(async () => expect(bytesOf((await getPhotos(item.id))?.cutout)).toEqual([9, 9, 9]))
+  expect((await getItem(item.id))?.cutoutStatus).toBe('done')
+})
+
+test('with the server off, a new thing is saved with its photo and waits', async () => {
+  await withKey()
+  check.mockResolvedValue('off')
+  await addThing()
+  expect(await screen.findByText(s.status.off)).toBeInTheDocument()
+  await save()
+  const item = await savedThing()
+  expect(await screen.findByRole('heading', { name: uk.appName })).toBeInTheDocument()
+  await whenWorkIdle()
+  expect(send).not.toHaveBeenCalled()
+  expect(item.cutoutStatus).toBe('pending')
+  expect(bytesOf((await getPhotos(item.id))?.photo)).toEqual([1, 1, 1])
+})
+
+test('a cut-out that fails after saving tells the user and loses nothing', async () => {
+  await withKey()
+  send.mockRejectedValue(new CutoutError('offline'))
+  await addThing()
+  await screen.findByText(s.status.on)
+  await save()
+  const item = await savedThing()
+  expect(await screen.findByText(s.errors.offline)).toBeInTheDocument()
+  expect(bytesOf((await getPhotos(item.id))?.photo)).toEqual([1, 1, 1])
+  expect((await getItem(item.id))?.cutoutStatus).toBe('pending')
+})
+
+test('without a key adding works as before and the server is never asked', async () => {
+  await addThing()
+  await save()
+  const item = await savedThing()
+  expect(await screen.findByRole('heading', { name: uk.appName })).toBeInTheDocument()
+  expect(item.cutoutStatus).toBe('none')
+  expect(check).not.toHaveBeenCalled()
+  expect(send).not.toHaveBeenCalled()
+  expect(screen.queryByText(s.status.unset)).not.toBeInTheDocument()
+})
+
+// ---- Whole app
+
+test('nothing asks about downloading a model any more', async () => {
+  await thing()
+  renderApp('/')
+  await screen.findByRole('heading', { name: uk.appName })
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+})
+
+test('with a key the server is asked once the app opens, on any screen', async () => {
+  await withKey()
+  renderApp('/')
+  await waitFor(() => expect(check).toHaveBeenCalledWith(undefined, 'k'))
+})

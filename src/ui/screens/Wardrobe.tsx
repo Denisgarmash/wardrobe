@@ -3,7 +3,6 @@ import { useEffect, useLayoutEffect, useMemo } from 'react'
 import { Link } from 'react-router'
 import { filterItems, isEmptyFilter } from '../../domain/filter'
 import { things, uk } from '../../i18n/uk'
-import { BgDisabledNotice } from '../components/BgDisabledNotice'
 import { BackupReminder } from '../components/BackupReminder'
 import { FilterBar } from '../components/FilterBar'
 import { PhotoTile } from '../components/PhotoTile'
@@ -51,7 +50,6 @@ export function Wardrobe() {
         </Link>
       </header>
       <BackupReminder />
-      <BgDisabledNotice />
 
       {items.length === 0 ? (
         <p className="empty">{uk.wardrobe.empty}</p>
