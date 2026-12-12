@@ -98,7 +98,7 @@ function orStopped<T>(signal: AbortSignal, promise: Promise<T>): Promise<T> {
   })
 }
 
-async function make(id: string, signal: AbortSignal): Promise<Outcome> {
+async function make(id: string, signal: AbortSignal, again: boolean): Promise<Outcome> {
   stopIfAsked(signal)
   if (!(await getPhotos(id))) return 'gone'
   const { serverKey, serverUrl } = await getSettings()
@@ -111,7 +111,8 @@ async function make(id: string, signal: AbortSignal): Promise<Outcome> {
   // Read only now: the thing may have been deleted, or its photo retaken, while it waited.
   const photos = await getPhotos(id)
   // It may also have got its cut-out meanwhile, from its own screen: then there is nothing left to do.
-  if (!photos || photos.cutout) return 'gone'
+  // Unless a new one was asked for: then the old cut-out stays until the new one is stored over it.
+  if (!photos || (photos.cutout && !again)) return 'gone'
   try {
     const png = await cutOut(serverUrl, serverKey, photos.photo, signal)
     // A stop that comes once the answer is here still counts: nothing is stored after it.
@@ -132,12 +133,13 @@ async function make(id: string, signal: AbortSignal): Promise<Outcome> {
     return 'done'
   } catch (e) {
     // Only a photo that cannot be cut out is marked. A server that is off says nothing about the photo.
-    if (e instanceof CutoutError && e.code === 'photo') await setCutoutStatus(id, 'failed').catch(() => {})
+    // A thing that keeps its old cut-out is not marked: it still has one.
+    if (e instanceof CutoutError && e.code === 'photo' && !photos.cutout) await setCutoutStatus(id, 'failed').catch(() => {})
     throw e
   }
 }
 
-function inLine(id: string): Promise<Outcome> {
+function inLine(id: string, again = false): Promise<Outcome> {
   const existing = inFlight.get(id)
   if (existing) return existing
   const stop = new AbortController()
@@ -146,7 +148,7 @@ function inLine(id: string): Promise<Outcome> {
   const before = tail
   // Called off while still waiting for its turn, it leaves the line at once.
   const run = orStopped(stop.signal, before)
-    .then(() => make(id, stop.signal))
+    .then(() => make(id, stop.signal, again))
     .finally(() => {
       inFlight.delete(id)
       stops.delete(id)
@@ -161,10 +163,11 @@ function inLine(id: string): Promise<Outcome> {
 /**
  * Makes the cut-out of one thing on the server and stores it. One photo is on its way at a time; asking
  * again for a thing that is already in line joins the same request. Throws CutoutError when it fails:
- * the original photo is then untouched.
+ * the original photo is then untouched. `again` makes a new cut-out for a thing that already has one; the
+ * old one stays until the new one is stored.
  */
-export async function cutOutItem(id: string): Promise<void> {
-  await inLine(id)
+export async function cutOutItem(id: string, { again = false }: { again?: boolean } = {}): Promise<void> {
+  await inLine(id, again)
 }
 
 async function bulk(): Promise<void> {

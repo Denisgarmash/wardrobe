@@ -80,9 +80,9 @@ export function Item() {
     }
   }
 
-  function makeCutout(thing: Thing) {
+  function makeCutout(thing: Thing, again = false) {
     // A failure leaves the photo as it was; the user is told why.
-    cutOutItem(thing.id).catch((e: unknown) => toast.show(cutoutMessage(e)))
+    cutOutItem(thing.id, { again }).catch((e: unknown) => toast.show(cutoutMessage(e)))
   }
 
   // Without a key there is no server to ask, so nothing about cut-outs is offered.
@@ -90,6 +90,7 @@ export function Item() {
   const serverSet = Boolean(settings?.serverKey)
   const cuttingOut = busy.has(item.id)
   const canMakeCutout = serverSet && !hasCutout && !cuttingOut
+  const canMakeAgain = serverSet && hasCutout && !cuttingOut
 
   // The backdrop matters only under a cut-out: a photo covers it.
   const backdrop = showCutout ? backdropOf(item) : undefined
@@ -180,7 +181,12 @@ export function Item() {
               <ServerStatus status={serverStatus} />
             </>
           )}
-          {cuttingOut && !hasCutout && <p className="muted">{uk.item.cutoutPending}</p>}
+          {canMakeAgain && (
+            <button type="button" className="btn sec" onClick={() => makeCutout(item, true)}>
+              {uk.item.makeCutoutAgain}
+            </button>
+          )}
+          {cuttingOut && <p className="muted">{uk.item.cutoutPending}</p>}
 
           {item.state === 'active' ? (
             <button type="button" className="btn del" onClick={() => void discard(item)}>

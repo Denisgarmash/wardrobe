@@ -177,6 +177,7 @@ export const uk = {
     discarded: 'Викинуто',
     undo: 'Повернути',
     showOriginal: 'Показати оригінал',
+    makeCutoutAgain: 'Вирізати фон заново',
     backdropLight: 'Світлий фон',
     backdropDark: 'Темний фон',
     showCutout: 'Показати без фону',

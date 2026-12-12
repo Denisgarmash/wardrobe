@@ -510,3 +510,35 @@ test('with a key the server is asked once the app opens, on any screen', async (
   renderApp('/')
   await waitFor(() => expect(check).toHaveBeenCalledWith(undefined, 'k'))
 })
+
+// ---- Cutting out again
+
+test('a thing that has a cut-out can be cut out again, and the new cut-out takes the place of the old', async () => {
+  await withKey()
+  const item = await thing()
+  await setCutout(item.id, img(5), img(6))
+  renderApp(`/item/${item.id}`)
+  await userEvent.click(await screen.findByRole('button', { name: uk.item.makeCutoutAgain }))
+  await waitFor(async () => expect(bytesOf((await getPhotos(item.id))?.cutout)).toEqual([9, 9, 9]))
+  expect(send).toHaveBeenCalledTimes(1)
+})
+
+test('when cutting out again fails, the old cut-out stays and the thing is not marked as failed', async () => {
+  await withKey()
+  const item = await thing()
+  await setCutout(item.id, img(5), img(6))
+  send.mockRejectedValue(new CutoutError('photo'))
+  renderApp(`/item/${item.id}`)
+  await userEvent.click(await screen.findByRole('button', { name: uk.item.makeCutoutAgain }))
+  expect(await screen.findByText(s.errors.photo)).toBeInTheDocument()
+  expect(bytesOf((await getPhotos(item.id))?.cutout)).toEqual([5, 5, 5])
+  expect((await getItem(item.id))?.cutoutStatus).toBe('done')
+})
+
+test('without a server key there is no offer to cut out again', async () => {
+  const item = await thing()
+  await setCutout(item.id, img(5), img(6))
+  renderApp(`/item/${item.id}`)
+  await screen.findByRole('button', { name: uk.item.showOriginal })
+  expect(screen.queryByRole('button', { name: uk.item.makeCutoutAgain })).not.toBeInTheDocument()
+})
