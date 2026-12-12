@@ -6,7 +6,7 @@ import { things, uk } from '../../i18n/uk'
 import { BackupReminder } from '../components/BackupReminder'
 import { FilterBar } from '../components/FilterBar'
 import { PhotoTile } from '../components/PhotoTile'
-import { tileBackdrop } from '../backdrop'
+import { showsCutout, tileBackdrop } from '../backdrop'
 import { useItems, usePlaces } from '../hooks'
 import { useTypeNames, withUsedTypes } from '../useTypeNames'
 import { useWardrobeState } from '../wardrobeState'
@@ -73,7 +73,7 @@ export function Wardrobe() {
               const place = (item.placeId && placeNames.get(item.placeId)) || uk.noPlace
               return (
                 <Link key={item.id} to={`/item/${item.id}`} className="cell" aria-label={`${type}, ${place}`}>
-                  <PhotoTile itemId={item.id} backdrop={tileBackdrop(item)} />
+                  <PhotoTile itemId={item.id} backdrop={tileBackdrop(item)} cutout={showsCutout(item)} />
                   <div className="t">{type}</div>
                   <div className="p">{place}</div>
                 </Link>

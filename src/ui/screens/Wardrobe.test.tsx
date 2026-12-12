@@ -132,3 +132,15 @@ test('in the grid a black thing with a cut-out sits on a light backdrop', async 
   const { container } = renderApp('/')
   await waitFor(() => expect(container.querySelector('.tile')).toHaveClass('bd-light'))
 })
+
+test('in the grid a cut-out is shown whole, and a photo fills its tile', async () => {
+  const cut = await addItem({ typeId: 'jeans' }, img(1), img(2))
+  await setCutout(cut.id, img(3), img(4))
+  await addItem({ typeId: 'coat' }, img(5), img(6))
+  const { container } = renderApp('/')
+  await waitFor(() => expect(container.querySelectorAll('.tile')).toHaveLength(2))
+  // Newest first: the coat, then the jeans.
+  const [coat, jeans] = [...container.querySelectorAll('.tile')]
+  expect(jeans).toHaveClass('cut')
+  expect(coat).not.toHaveClass('cut')
+})

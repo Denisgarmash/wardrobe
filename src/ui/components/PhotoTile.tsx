@@ -22,13 +22,16 @@ function useNearViewport<T extends Element>(): [React.RefObject<T | null>, boole
   return [ref, near]
 }
 
-/** A square thumbnail of a thing. Loads only when it is about to be seen, so a long grid stays light. */
-export function PhotoTile({ itemId, backdrop }: { itemId: string; backdrop?: Backdrop }) {
+/**
+ * A square picture of a thing. Loads only when it is about to be seen, so a long grid stays light.
+ * A cut-out is shown whole on its backdrop; a photo fills the tile.
+ */
+export function PhotoTile({ itemId, backdrop, cutout }: { itemId: string; backdrop?: Backdrop; cutout?: boolean }) {
   const [ref, near] = useNearViewport<HTMLDivElement>()
   const thumb = useLiveQuery(() => (near ? getThumb(itemId) : undefined), [itemId, near])
   const url = useImageUrl(thumb)
   return (
-    <div className={backdrop ? `tile bd-${backdrop}` : 'tile'} ref={ref}>
+    <div className={['tile', cutout && 'cut', backdrop && `bd-${backdrop}`].filter(Boolean).join(' ')} ref={ref}>
       {url && <img src={url} alt="" loading="lazy" />}
     </div>
   )

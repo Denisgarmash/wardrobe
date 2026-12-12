@@ -3,6 +3,7 @@ import { awaitsCutout, getItem, getPhotos, listWithoutCutout, setCutout, setCuto
 import { getSettings } from '../db/settings'
 import type { StoredImage } from '../domain/types'
 import { imageToStored, PHOTO_SIDE, THUMB_SIDE } from '../media/compress'
+import { trimmed } from '../media/trim'
 import { cutOut, CutoutError, type CutoutErrorCode } from './client'
 import { refreshServerStatus } from './status'
 
@@ -35,9 +36,11 @@ export const media = {
   async finish(png: StoredImage): Promise<{ cutout: StoredImage; thumb: StoredImage }> {
     const bitmap = await createImageBitmap(new Blob([png.bytes], { type: png.mime }))
     try {
+      // The empty space around the thing is cut away, so the thing fills its tile.
+      const thing = trimmed(bitmap)
       return {
-        cutout: await imageToStored(bitmap, PHOTO_SIDE, 'image/webp', { alpha: true }),
-        thumb: await imageToStored(bitmap, THUMB_SIDE, 'image/webp', { alpha: true }),
+        cutout: await imageToStored(thing, PHOTO_SIDE, 'image/webp', { alpha: true }),
+        thumb: await imageToStored(thing, THUMB_SIDE, 'image/webp', { alpha: true }),
       }
     } finally {
       bitmap.close()

@@ -672,3 +672,9 @@ label:has(input.vh:focus-visible) {
   left: auto;
   right: 10px;
 }
+
+/* A cut-out is trimmed to the thing, so it is shown whole instead of filling the tile. */
+.tile.cut img {
+  object-fit: contain;
+  padding: 6%;
+}
