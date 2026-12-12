@@ -1,5 +1,6 @@
 import { addPlace } from '../../db/places'
-import { COLOURS, SEASONS } from '../../domain/catalog'
+import { SEASONS } from '../../domain/catalog'
+import { ColourChips } from './ColourChips'
 import type { Purpose } from '../../domain/types'
 import { uk } from '../../i18n/uk'
 import { usePlaces } from '../hooks'
@@ -72,16 +73,10 @@ export function ItemForm({ value, onChange }: Props) {
 
       <div className="lbl">{uk.fields.colour}</div>
       <div className="wrap">
-        {COLOURS.map((c) => (
-          <Chip
-            key={c.id}
-            selected={value.colour === c.id}
-            onClick={() => onChange({ ...value, colour: value.colour === c.id ? undefined : c.id })}
-          >
-            <i className="dot" style={{ background: c.hex }} />
-            {uk.colours[c.id]}
-          </Chip>
-        ))}
+        <ColourChips
+          selected={value.colour ? [value.colour] : []}
+          onToggle={(id) => onChange({ ...value, colour: value.colour === id ? undefined : id })}
+        />
       </div>
 
       <label>

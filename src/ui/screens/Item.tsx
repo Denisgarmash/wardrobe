@@ -13,6 +13,7 @@ import { cutoutMessage } from '../../cutout/message'
 import { cutOutItem } from '../../cutout/work'
 import { attempt } from '../attempt'
 import { BackLink } from '../components/BackLink'
+import { ColourDot } from '../components/ColourChips'
 import { ItemForm } from '../components/ItemForm'
 import { ServerStatus } from '../components/ServerStatus'
 import { TypePicker } from '../components/TypePicker'
@@ -163,7 +164,7 @@ export function Item() {
           {item.purpose && <Field label={uk.fields.purpose}>{uk.purposes[item.purpose]}</Field>}
           {colour && (
             <Field label={uk.fields.colour}>
-              <i className="dot" style={{ background: colour.hex }} />
+              <ColourDot colour={colour} />
               {uk.colours[colour.id]}
             </Field>
           )}

@@ -23,8 +23,12 @@ test('type ids are unique and every type, group and colour has a name', () => {
   expect(SEASONS.every((s) => s in uk.seasons)).toBe(true)
 })
 
-test('there are twelve colours and four seasons', () => {
-  expect(COLOURS).toHaveLength(12)
+test('there are twelve everyday colours, more behind them, and four seasons', () => {
+  expect(COLOURS.filter((c) => !c.extra)).toHaveLength(12)
+  expect(COLOURS.filter((c) => c.extra).map((c) => c.id)).toEqual(
+    expect.arrayContaining(['navy', 'lightBlue', 'burgundy', 'khaki', 'multi']),
+  )
+  expect(new Set(COLOURS.map((c) => c.id)).size).toBe(COLOURS.length)
   expect(SEASONS).toEqual(['winter', 'spring', 'summer', 'autumn'])
 })
 

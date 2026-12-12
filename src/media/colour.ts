@@ -28,7 +28,8 @@ function hexToRgb(hex: string): [number, number, number] {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
 }
 
-const PALETTE: { id: ColourId; lab: Lab }[] = COLOURS.map((c) => ({ id: c.id, lab: toOklab(...hexToRgb(c.hex)) }))
+// Only the everyday colours are suggested: a shade guessed from a photo is too often the wrong one.
+const PALETTE: { id: ColourId; lab: Lab }[] = COLOURS.filter((c) => !c.extra).map((c) => ({ id: c.id, lab: toOklab(...hexToRgb(c.hex)) }))
 
 export function nearestColour(r: number, g: number, b: number): ColourId {
   const lab = toOklab(r, g, b)

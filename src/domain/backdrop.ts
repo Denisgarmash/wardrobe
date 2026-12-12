@@ -16,9 +16,9 @@ const LIGHT_ABOVE = 0.7
  */
 export function backdropOf(item: Pick<Item, 'colour' | 'backdrop'>): Backdrop | undefined {
   if (item.backdrop) return item.backdrop
-  const hex = COLOURS.find((c) => c.id === item.colour)?.hex
-  if (!hex) return undefined
-  const b = brightness(hex)
+  const colour = COLOURS.find((c) => c.id === item.colour)
+  if (!colour || colour.many) return undefined
+  const b = brightness(colour.hex)
   if (b < DARK_BELOW) return 'light'
   if (b > LIGHT_ABOVE) return 'dark'
   return undefined

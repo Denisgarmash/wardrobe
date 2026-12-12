@@ -68,7 +68,16 @@ export function typesFor(kind: WardrobeKind): BuiltInType[] {
   return BUILT_IN_TYPES.filter((t) => t.kinds.includes(kind))
 }
 
-export const COLOURS: { id: ColourId; hex: string }[] = [
+export interface Colour {
+  id: ColourId
+  hex: string
+  /** Not one of the twelve everyday colours: shown only after "more colours", and never suggested. */
+  extra?: true
+  /** Stands for a thing of many colours, so its `hex` is not a colour to compare with. */
+  many?: true
+}
+
+export const COLOURS: Colour[] = [
   { id: 'black', hex: '#1c1c1c' },
   { id: 'white', hex: '#f7f7f5' },
   { id: 'grey', hex: '#8e8e8e' },
@@ -81,6 +90,19 @@ export const COLOURS: { id: ColourId; hex: string }[] = [
   { id: 'blue', hex: '#2f5fbf' },
   { id: 'purple', hex: '#7b3fa8' },
   { id: 'pink', hex: '#ec8fb5' },
+  { id: 'navy', hex: '#1f2a4d', extra: true },
+  { id: 'lightBlue', hex: '#8fc4ea', extra: true },
+  { id: 'turquoise', hex: '#2fb5ad', extra: true },
+  { id: 'mint', hex: '#a8e0c4', extra: true },
+  { id: 'khaki', hex: '#7a7a4a', extra: true },
+  { id: 'burgundy', hex: '#7a1f2e', extra: true },
+  { id: 'coral', hex: '#f0745a', extra: true },
+  { id: 'mustard', hex: '#c99a1e', extra: true },
+  { id: 'lilac', hex: '#b9a3e0', extra: true },
+  { id: 'cream', hex: '#f3ead6', extra: true },
+  { id: 'silver', hex: '#c4c7cc', extra: true },
+  { id: 'gold', hex: '#c9a43a', extra: true },
+  { id: 'multi', hex: '#888888', extra: true, many: true },
 ]
 
 export const SEASONS: Season[] = ['winter', 'spring', 'summer', 'autumn']

@@ -36,3 +36,9 @@ test('suggestColour ignores transparent pixels', () => {
 test('suggestColour gives nothing for a fully transparent picture', () => {
   expect(suggestColour(picture(64, () => [0, 0, 0, 0]))).toBeUndefined()
 })
+
+test('only an everyday colour is ever suggested', () => {
+  // The exact shade of "navy" and of "burgundy": the suggestion still names a colour everyone looks for first.
+  expect(['blue', 'black']).toContain(nearestColour(0x1f, 0x2a, 0x4d))
+  expect(['red', 'brown']).toContain(nearestColour(0x7a, 0x1f, 0x2e))
+})

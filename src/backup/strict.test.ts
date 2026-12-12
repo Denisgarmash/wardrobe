@@ -94,3 +94,8 @@ test('a backup carries the backdrop chosen for a thing, and an unknown one is re
   expect(validateBackup(manifest, data({ item: { backdrop: 'light' } }), paths)).toBeNull()
   expect(validateBackup(manifest, data({ item: { backdrop: 'pink' } }), paths)).not.toBeNull()
 })
+
+test('a backup with one of the newer colours passes', () => {
+  expect(validateBackup(manifest, data({ item: { colour: 'navy' } }), paths)).toBeNull()
+  expect(validateBackup(manifest, data({ item: { colour: 'multi' } }), paths)).toBeNull()
+})

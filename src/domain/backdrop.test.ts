@@ -17,3 +17,9 @@ test('the backdrop chosen by hand wins over the colour', () => {
   expect(backdropOf({ colour: 'black', backdrop: 'dark' })).toBe('dark')
   expect(backdropOf({ colour: 'white', backdrop: 'light' })).toBe('light')
 })
+
+test('the new colours follow the same rule, and a many-coloured thing keeps the backdrop of the theme', () => {
+  expect(backdropOf({ colour: 'navy' })).toBe('light')
+  expect(backdropOf({ colour: 'cream' })).toBe('dark')
+  expect(backdropOf({ colour: 'multi' })).toBeUndefined()
+})

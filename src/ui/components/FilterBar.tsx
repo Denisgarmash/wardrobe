@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { COLOURS, SEASONS } from '../../domain/catalog'
+import { SEASONS } from '../../domain/catalog'
+import { ColourChips } from './ColourChips'
 import { isEmptyFilter, type ItemFilter } from '../../domain/filter'
 import type { Place, Purpose } from '../../domain/types'
 import { uk } from '../../i18n/uk'
@@ -89,16 +90,10 @@ export function FilterBar({ value, onChange, groups, places }: Props) {
 
       {open === 'colour' && (
         <div className="panel wrap">
-          {COLOURS.map((c) => (
-            <Chip
-              key={c.id}
-              selected={value.colours?.includes(c.id)}
-              onClick={() => onChange({ ...value, colours: toggle(value.colours, c.id) })}
-            >
-              <i className="dot" style={{ background: c.hex }} />
-              {uk.colours[c.id]}
-            </Chip>
-          ))}
+          <ColourChips
+            selected={value.colours ?? []}
+            onToggle={(id) => onChange({ ...value, colours: toggle(value.colours, id) })}
+          />
         </div>
       )}
 
