@@ -658,3 +658,17 @@ label:has(input.vh:focus-visible) {
   padding: 7px 14px;
   font-size: 13px;
 }
+
+/* The backdrop under a cut-out: light sets off a dark thing, dark a light one, whatever the theme. */
+.bd-light {
+  background: #ecebe8;
+}
+
+.bd-dark {
+  background: #1c1c1e;
+}
+
+.tag.right {
+  left: auto;
+  right: 10px;
+}

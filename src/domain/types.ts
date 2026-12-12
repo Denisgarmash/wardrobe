@@ -27,6 +27,8 @@ export type GroupId =
   | 'jewellery'
   | 'other'
   | 'own'
+/** What a cut-out is shown on. */
+export type Backdrop = 'light' | 'dark'
 export type CutoutStatus = 'none' | 'pending' | 'done' | 'failed'
 
 /** An image as stored in IndexedDB: raw bytes plus the mime type. */
@@ -50,6 +52,8 @@ export interface Item {
   /** Written by older versions of the app. Not used any more. */
   cutoutAttempts?: number
   showOriginal: boolean
+  /** The backdrop chosen by hand for the cut-out. Not set means it follows the colour of the thing. */
+  backdrop?: Backdrop
   createdAt: number
   updatedAt: number
 }

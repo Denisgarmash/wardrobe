@@ -74,3 +74,23 @@ test('unknown id shows not found', async () => {
   expect(await screen.findByText(uk.item.notFound)).toBeInTheDocument()
   expect(screen.getByRole('link', { name: uk.item.home })).toBeInTheDocument()
 })
+
+test('a black thing is shown on a light backdrop, and a tap turns the backdrop dark for good', async () => {
+  const item = await addItem({ typeId: 'jeans', colour: 'black' }, img(1), img(2))
+  await setCutout(item.id, img(3), img(4))
+  const { container } = renderApp(`/item/${item.id}`)
+  const dark = await screen.findByRole('button', { name: uk.item.backdropDark })
+  expect(container.querySelector('.photo')).toHaveClass('bd-light')
+  await userEvent.click(dark)
+  await waitFor(async () => expect((await getItem(item.id))?.backdrop).toBe('dark'))
+  await waitFor(() => expect(container.querySelector('.photo')).toHaveClass('bd-dark'))
+  expect(screen.getByRole('button', { name: uk.item.backdropLight })).toBeInTheDocument()
+})
+
+test('without a cut-out there is no backdrop to choose', async () => {
+  const item = await addItem({ typeId: 'jeans', colour: 'black' }, img(1), img(2))
+  const { container } = renderApp(`/item/${item.id}`)
+  await screen.findByText('Джинси')
+  expect(screen.queryByRole('button', { name: uk.item.backdropDark })).not.toBeInTheDocument()
+  expect(container.querySelector('.photo')).not.toHaveClass('bd-light')
+})

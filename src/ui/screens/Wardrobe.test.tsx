@@ -1,7 +1,7 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
-import { addItem, discardItem } from '../../db/items'
+import { addItem, discardItem, setCutout } from '../../db/items'
 import { addPlace } from '../../db/places'
 import { patchSettings } from '../../db/settings'
 import { uk } from '../../i18n/uk'
@@ -124,4 +124,11 @@ test('the filter chips say whether their panel is open', async () => {
 test('an unknown address shows the wardrobe', async () => {
   renderApp('/no-such-screen')
   expect(await screen.findByText(uk.wardrobe.empty)).toBeInTheDocument()
+})
+
+test('in the grid a black thing with a cut-out sits on a light backdrop', async () => {
+  const item = await addItem({ typeId: 'jeans', colour: 'black' }, img(1), img(2))
+  await setCutout(item.id, img(3), img(4))
+  const { container } = renderApp('/')
+  await waitFor(() => expect(container.querySelector('.tile')).toHaveClass('bd-light'))
 })

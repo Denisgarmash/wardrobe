@@ -6,6 +6,7 @@ import { deleteItemForever, restoreItem } from '../../db/items'
 import { uk } from '../../i18n/uk'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { PhotoTile } from '../components/PhotoTile'
+import { tileBackdrop } from '../backdrop'
 import { useItems } from '../hooks'
 import { attempt } from '../attempt'
 import { useToast } from '../toast'
@@ -28,7 +29,7 @@ export function Discarded() {
         {items.map((item) => (
           <div key={item.id} className="list-row">
             <Link to={`/item/${item.id}`} className="list-photo" aria-label={typeName(item.typeId)}>
-              <PhotoTile itemId={item.id} />
+              <PhotoTile itemId={item.id} backdrop={tileBackdrop(item)} />
             </Link>
             <div className="list-body">
               <div className="t">{typeName(item.typeId)}</div>

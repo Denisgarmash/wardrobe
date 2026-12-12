@@ -89,3 +89,8 @@ test('a stored entry whose length differs from what it declares is refused', asy
   const { file, entry } = await zipWith(strToU8('hello'), 0)
   await expect(readZipEntry(file, { ...entry, size: 3 }, 100)).rejects.toThrow('zip-entry')
 })
+
+test('a backup carries the backdrop chosen for a thing, and an unknown one is refused', () => {
+  expect(validateBackup(manifest, data({ item: { backdrop: 'light' } }), paths)).toBeNull()
+  expect(validateBackup(manifest, data({ item: { backdrop: 'pink' } }), paths)).not.toBeNull()
+})

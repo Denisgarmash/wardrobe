@@ -1,5 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState } from 'react'
+import type { Backdrop } from '../../domain/types'
 import { getThumb } from '../../db/items'
 import { useImageUrl } from '../useImageUrl'
 
@@ -22,12 +23,12 @@ function useNearViewport<T extends Element>(): [React.RefObject<T | null>, boole
 }
 
 /** A square thumbnail of a thing. Loads only when it is about to be seen, so a long grid stays light. */
-export function PhotoTile({ itemId }: { itemId: string }) {
+export function PhotoTile({ itemId, backdrop }: { itemId: string; backdrop?: Backdrop }) {
   const [ref, near] = useNearViewport<HTMLDivElement>()
   const thumb = useLiveQuery(() => (near ? getThumb(itemId) : undefined), [itemId, near])
   const url = useImageUrl(thumb)
   return (
-    <div className="tile" ref={ref}>
+    <div className={backdrop ? `tile bd-${backdrop}` : 'tile'} ref={ref}>
       {url && <img src={url} alt="" loading="lazy" />}
     </div>
   )

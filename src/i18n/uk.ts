@@ -177,6 +177,8 @@ export const uk = {
     discarded: 'Викинуто',
     undo: 'Повернути',
     showOriginal: 'Показати оригінал',
+    backdropLight: 'Світлий фон',
+    backdropDark: 'Темний фон',
     showCutout: 'Показати без фону',
     notFound: 'Такої речі немає.',
     home: 'До гардероба',

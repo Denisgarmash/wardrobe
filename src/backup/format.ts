@@ -48,6 +48,7 @@ const optional = (check: (v: unknown) => boolean, v: unknown) => v === undefined
 const isSeason = oneOf(SEASONS)
 const isColour = oneOf(COLOURS.map((c) => c.id))
 const isPurpose = oneOf(['out', 'home'])
+const isBackdrop = oneOf(['light', 'dark'])
 const isCutoutStatus = oneOf(['none', 'pending', 'done', 'failed'])
 const isKind = oneOf(['women', 'men'])
 const isTheme = oneOf(['auto', 'light', 'dark'])
@@ -73,7 +74,8 @@ function isItem(v: unknown): v is Item {
     optional(isPurpose, v.purpose) &&
     optional(isColour, v.colour) &&
     optional(isCutoutStatus, v.cutoutStatus) &&
-    optional(isBoolean, v.showOriginal)
+    optional(isBoolean, v.showOriginal) &&
+    optional(isBackdrop, v.backdrop)
   )
 }
 

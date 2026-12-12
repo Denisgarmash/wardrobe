@@ -1,11 +1,11 @@
-import type { CutoutStatus, Item, ItemPhotos, StoredImage } from '../domain/types'
+import type { Backdrop, CutoutStatus, Item, ItemPhotos, StoredImage } from '../domain/types'
 import { db, write } from './db'
 import { getSettings, patchSettings, touchChange } from './settings'
 
 export type NewItem = Pick<Item, 'typeId'> &
   Partial<Pick<Item, 'purpose' | 'colour' | 'size' | 'seasons' | 'placeId' | 'comment'>>
 
-export type ItemPatch = Partial<NewItem> & { showOriginal?: boolean }
+export type ItemPatch = Partial<NewItem> & { showOriginal?: boolean; backdrop?: Backdrop }
 
 const RECENT_TYPES = 6
 

@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { StorageFullError } from '../../db/db'
 import { discardItem, getItem, getPhotos, restoreItem, updateItem } from '../../db/items'
+import { backdropOf } from '../../domain/backdrop'
 import { COLOURS } from '../../domain/catalog'
 import type { Item as Thing } from '../../domain/types'
 import { uk } from '../../i18n/uk'
@@ -90,6 +91,11 @@ export function Item() {
   const cuttingOut = busy.has(item.id)
   const canMakeCutout = serverSet && !hasCutout && !cuttingOut
 
+  // The backdrop matters only under a cut-out: a photo covers it.
+  const backdrop = showCutout ? backdropOf(item) : undefined
+  const theme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
+  const otherBackdrop = (backdrop ?? theme) === 'dark' ? 'light' : 'dark'
+
   const place = places?.find((p) => p.id === item.placeId)
   const colour = COLOURS.find((c) => c.id === item.colour)
 
@@ -106,7 +112,7 @@ export function Item() {
         )}
       </header>
 
-      <div className="photo">
+      <div className={backdrop ? `photo bd-${backdrop}` : 'photo'}>
         {url && <img src={url} alt="" />}
         {hasCutout && (
           <button
@@ -115,6 +121,15 @@ export function Item() {
             onClick={() => void attempt(toast, () => updateItem(item.id, { showOriginal: !item.showOriginal }))}
           >
             {item.showOriginal ? uk.item.showCutout : uk.item.showOriginal}
+          </button>
+        )}
+        {showCutout && (
+          <button
+            type="button"
+            className="tag right"
+            onClick={() => void attempt(toast, () => updateItem(item.id, { backdrop: otherBackdrop }))}
+          >
+            {otherBackdrop === 'dark' ? uk.item.backdropDark : uk.item.backdropLight}
           </button>
         )}
       </div>
